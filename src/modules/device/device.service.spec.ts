@@ -4,7 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { IsNull } from 'typeorm';
-import { DeviceService } from './device.service';
+import { DeviceService, RECOVERED_DEVICE_VERSION } from './device.service';
 import type { DevicePrincipal } from './device-auth.guard';
 
 describe('DeviceService ownership and pins', () => {
@@ -55,6 +55,8 @@ describe('DeviceService ownership and pins', () => {
     update: jest.fn(),
     query: jest.fn(),
     findOne: jest.fn(),
+    exists: jest.fn().mockResolvedValue(true),
+    insert: jest.fn(),
   };
   const liveActivity = {
     enqueueDevice: jest.fn(),
@@ -267,6 +269,25 @@ describe('DeviceService ownership and pins', () => {
         anonymous,
       ),
     ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(transactionManager.insert).not.toHaveBeenCalled();
+  });
+
+  it('탈퇴로 지워진 기기를 복구하면 같은 ID의 익명 기기로 다시 만들고 다음 등록이 플랫폼을 정한다', async () => {
+    transactionManager.update.mockResolvedValueOnce({ affected: 0 });
+    transactionManager.findOne.mockResolvedValueOnce(null);
+    transactionManager.exists.mockResolvedValueOnce(false);
+    await expect(
+      service.recoverUnbindUser(id, unbindKey, anonymous),
+    ).resolves.toMatchObject({ deviceAccessToken: 'issued-device-token' });
+    expect(transactionManager.insert).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        id,
+        userId: null,
+        deviceTokenId: unbindKey,
+        appVersion: RECOVERED_DEVICE_VERSION,
+      }),
+    );
   });
 
   it('reissues a device token only for the same persisted unbind key after a lost response', async () => {
