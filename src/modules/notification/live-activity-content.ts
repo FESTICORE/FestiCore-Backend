@@ -21,6 +21,7 @@ export interface LiveActivityFlag {
 }
 
 export interface LiveActivityCrew {
+  memberCount?: number;
   id: string;
   festivalId: string;
   name: string;
@@ -199,7 +200,7 @@ export function buildLiveActivityContentState(
       ? {
           crewId: crew.id,
           name: crew.name,
-          memberCount: crew.members.length,
+          memberCount: crew.memberCount ?? crew.members.length,
           hereCount: crew.members.filter((item) => item.state === 'here')
             .length,
           gatherZoneId: recentGather ? crew.gather!.zoneId : null,

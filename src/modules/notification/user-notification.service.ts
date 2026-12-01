@@ -6,6 +6,7 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import { DataSource } from 'typeorm';
+import { FLAG_BLOCKED_FOR_VIEWER } from '../flags/flag-block-visibility';
 
 export type UserNotificationType =
   | 'crew.gather'
@@ -66,6 +67,10 @@ const PURGE_BATCH = 1000;
 const FESTIVAL_ID = /^fst_[0-9a-z]{1,28}$/;
 export const NOTIFICATION_ID = /^ntf_[0-9a-f]{32}$/;
 const RETAINED = `"createdAt" > now() - (${RETENTION_DAYS} * interval '1 day')`;
+const VISIBLE = `("type" <> 'flag.status' OR NOT EXISTS (
+  SELECT 1 FROM "flags" f WHERE f."id" = ("user_notifications"."subject"->>'flagId')
+    AND ${FLAG_BLOCKED_FOR_VIEWER}
+))`;
 
 function invalid(message: string): BadRequestException {
   return new BadRequestException({ code: 'VALIDATION', message });
@@ -192,7 +197,7 @@ export class UserNotificationService implements OnModuleInit, OnModuleDestroy {
          "createdAt", "readAt",
          to_char("createdAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "cursorAt"
        FROM "user_notifications"
-       WHERE "userId" = $1 AND ${RETAINED}
+       WHERE "userId" = $1 AND ${RETAINED} AND ${VISIBLE}
          AND ($2::varchar IS NULL OR "festivalId" = $2)
          AND ($3::timestamptz IS NULL OR ("createdAt", "id") < ($3::timestamptz, $4::varchar))
        ORDER BY "createdAt" DESC, "id" DESC
@@ -232,7 +237,7 @@ export class UserNotificationService implements OnModuleInit, OnModuleDestroy {
     const festivalId = festivalFilter(rawFestivalId);
     const rows = await this.db.query<Array<{ count: string }>>(
       `SELECT count(*)::text AS "count" FROM "user_notifications"
-       WHERE "userId" = $1 AND "readAt" IS NULL AND ${RETAINED}
+       WHERE "userId" = $1 AND "readAt" IS NULL AND ${RETAINED} AND ${VISIBLE}
          AND ($2::varchar IS NULL OR "festivalId" = $2)`,
       [userId, festivalId],
     );

@@ -24,6 +24,7 @@ import {
   CrewStatusIdempotency,
 } from './crew.entity';
 import { crewArchiveTime } from './crew-archive-time';
+import { blockedCrewMemberIds } from './crew-visibility';
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const INVITE_MS = 48 * 60 * 60_000;
@@ -151,6 +152,7 @@ export class CrewService {
     manager: EntityManager,
     id: string,
     userId: string,
+    allowArchived = false,
   ): Promise<Crew> {
     const crew = await manager.getRepository(Crew).findOne({
       where: { id },
@@ -168,7 +170,7 @@ export class CrewService {
       throw new ForbiddenException(
         error('CREW_NOT_MEMBER', '크루 멤버만 접근할 수 있습니다.'),
       );
-    if (crew.archivedAt)
+    if (crew.archivedAt && !allowArchived)
       throw new GoneException(error('CREW_ARCHIVED', '보관된 크루입니다.'));
     return crew;
   }
@@ -197,10 +199,16 @@ export class CrewService {
   }
 
   private async display(crew: Crew, userId: string, live = false) {
-    const members = await this.members.find({
-      where: { crewId: crew.id },
-      order: { joinedAt: 'ASC' },
-    });
+    const [allMembers, blockedIds] = await Promise.all([
+      this.members.find({
+        where: { crewId: crew.id },
+        order: { joinedAt: 'ASC' },
+      }),
+      blockedCrewMemberIds(this.crews, userId, crew.ownerId),
+    ]);
+    const members = allMembers.filter(
+      (member) => !blockedIds.has(member.userId),
+    );
     const latestGather = live
       ? await this.gathers.findOne({
           where: { crewId: crew.id },
@@ -208,7 +216,9 @@ export class CrewService {
         })
       : null;
     const activeGather =
-      latestGather && latestGather.createdAt.getTime() + GATHER_MS > Date.now()
+      latestGather &&
+      !blockedIds.has(latestGather.byUserId) &&
+      latestGather.createdAt.getTime() + GATHER_MS > Date.now()
         ? latestGather
         : null;
     const nicknames = new Map(
@@ -239,6 +249,7 @@ export class CrewService {
       name: crew.name,
       festivalId: crew.festivalId,
       ownerId: crew.ownerId,
+      memberCount: allMembers.length,
       members: members.map(({ userId, nickname, joinedAt }) => ({
         userId,
         nickname,
@@ -253,6 +264,7 @@ export class CrewService {
               id: crew.id,
               name: crew.name,
               ownerId: crew.ownerId,
+              memberCount: allMembers.length,
               members: members.map(
                 ({ userId, nickname, zoneId, state, statusUpdatedAt }) => ({
                   userId,
@@ -380,6 +392,132 @@ export class CrewService {
     const { crew } = await this.member(id, userId);
     // 보관된 크루의 GET은 허용한다.
     return this.display(crew, userId, true);
+  }
+
+  private async moderationTarget(
+    manager: EntityManager,
+    crewId: string,
+    userId: string,
+    targetId: string,
+  ) {
+    const crew = await this.lockedCrew(manager, crewId, userId, true);
+    if (!UUID.test(targetId))
+      throw new NotFoundException(
+        error('NOT_FOUND', '크루원을 찾을 수 없습니다.'),
+      );
+    const target = await manager.getRepository(CrewMember).findOne({
+      where: { crewId, userId: targetId },
+    });
+    if (!target)
+      throw new NotFoundException(
+        error('NOT_FOUND', '크루원을 찾을 수 없습니다.'),
+      );
+    return { crew, target };
+  }
+
+  async reportMember(
+    crewId: string,
+    userId: string,
+    targetId: string,
+    body: unknown,
+  ) {
+    const { reason, note } =
+      body && typeof body === 'object' ? (body as Record<string, unknown>) : {};
+    if (
+      typeof reason !== 'string' ||
+      !['nickname', 'harassment', 'other'].includes(reason) ||
+      (note !== undefined &&
+        (typeof note !== 'string' || [...note].length > 200))
+    )
+      throw new BadRequestException(
+        error('VALIDATION', '신고 사유가 올바르지 않습니다.'),
+      );
+
+    return this.crews.manager.transaction(async (manager) => {
+      const { target } = await this.moderationTarget(
+        manager,
+        crewId,
+        userId,
+        targetId,
+      );
+      if (target.userId === userId)
+        throw new BadRequestException(
+          error('CANNOT_REPORT_SELF', '나를 신고할 수 없습니다.'),
+        );
+      const rows = await manager.query<{ id: string }[]>(
+        `INSERT INTO "crew_member_reports"
+         ("crewId", "userId", "reportedUserId", "nickname", "reason", "note")
+         VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT DO NOTHING RETURNING "id"`,
+        [crewId, userId, target.userId, target.nickname, reason, note ?? null],
+      );
+      if (!rows.length)
+        throw new ConflictException(
+          error('ALREADY_REPORTED', '이미 신고했습니다.'),
+        );
+      return { reportId: rows[0].id };
+    });
+  }
+
+  async blockMember(crewId: string, userId: string, targetId: string) {
+    return this.crews.manager.transaction(async (manager) => {
+      const { crew, target } = await this.moderationTarget(
+        manager,
+        crewId,
+        userId,
+        targetId,
+      );
+      if (target.userId === userId)
+        throw new BadRequestException(
+          error('CANNOT_BLOCK_SELF', '나를 차단할 수 없습니다.'),
+        );
+      if (target.userId === crew.ownerId)
+        throw new BadRequestException(
+          error('CANNOT_BLOCK_CREW_OWNER', '크루장을 차단할 수 없습니다.'),
+        );
+      const inserted = await manager.query<{ blockedUserId: string }[]>(
+        `WITH inserted AS (
+          INSERT INTO "crew_member_blocks" ("userId", "blockedUserId", "nickname")
+          VALUES ($1, $2, $3) ON CONFLICT DO NOTHING RETURNING "blockedUserId"
+        ) SELECT "blockedUserId" FROM inserted`,
+        [userId, target.userId, target.nickname],
+      );
+      if (inserted.length)
+        await this.liveActivity.enqueueUser(userId, undefined, manager);
+      return { userId: target.userId };
+    });
+  }
+
+  async unblockMember(userId: string, targetId: string) {
+    if (!UUID.test(targetId)) return;
+    await this.crews.manager.transaction(async (manager) => {
+      const deleted = await manager.query<{ blockedUserId: string }[]>(
+        `WITH deleted AS (
+          DELETE FROM "crew_member_blocks" WHERE "userId" = $1 AND "blockedUserId" = $2
+          RETURNING "blockedUserId"
+        ) SELECT "blockedUserId" FROM deleted`,
+        [userId, targetId],
+      );
+      if (deleted.length)
+        await this.liveActivity.enqueueUser(userId, undefined, manager);
+    });
+  }
+
+  async reportedMembers() {
+    const items = await this.crews.query<
+      {
+        id: string;
+        crewId: string;
+        reportedUserId: string;
+        nickname: string;
+        reason: string;
+        note: string | null;
+        createdAt: Date;
+      }[]
+    >(
+      `SELECT "id", "crewId", "reportedUserId", "nickname", "reason", "note", "createdAt"
+       FROM "crew_member_reports" ORDER BY "createdAt" DESC, "id" DESC LIMIT 100`,
+    );
+    return { items };
   }
 
   async invite(raw: string) {
@@ -750,6 +888,15 @@ export class CrewService {
     if (gather.byUserId === userId)
       throw new ForbiddenException(
         error('GATHER_SENDER', '모여를 보낸 사람은 응답할 수 없습니다.'),
+      );
+    const blocked = await blockedCrewMemberIds(
+      this.crews,
+      userId,
+      crew.ownerId,
+    );
+    if (blocked.has(gather.byUserId))
+      throw new NotFoundException(
+        error('NOT_FOUND', '모여 요청을 찾을 수 없습니다.'),
       );
     await this.active(crew);
     if (gather.createdAt.getTime() + GATHER_MS <= Date.now())

@@ -154,12 +154,15 @@ export class SocialNotificationService
       1,
       payload,
       '"crew_members" r',
-      'r."crewId" = $1 AND r."userId" <> $2',
+      `r."crewId" = $1 AND r."userId" <> $2 AND NOT EXISTS (
+        SELECT 1 FROM "crew_member_blocks" b JOIN "crews" c ON c."id" = r."crewId"
+        WHERE b."userId" = r."userId" AND b."blockedUserId" = $2 AND c."ownerId" <> $2
+      )`,
     );
     await withInboxSavepoint(manager, async () => {
       await recordUserNotifications(
         manager,
-        await this.otherMembers(manager, crew.id, actorUserId),
+        await this.otherMembers(manager, crew.id, actorUserId, crew.ownerId),
         {
           type: 'crew.status',
           festivalId: crew.festivalId,
@@ -202,9 +205,17 @@ export class SocialNotificationService
     manager: EntityManager,
     crewId: string,
     userId: string,
+    ownerId?: string,
   ): Promise<string[]> {
     const rows = await manager.query<Array<{ userId: string }>>(
-      `SELECT "userId" FROM "crew_members" WHERE "crewId" = $1 AND "userId" <> $2`,
+      `SELECT "userId" FROM "crew_members" r WHERE "crewId" = $1 AND "userId" <> $2
+       ${
+         ownerId && userId !== ownerId
+           ? `AND NOT EXISTS (
+         SELECT 1 FROM "crew_member_blocks" b WHERE b."userId" = r."userId" AND b."blockedUserId" = $2
+       )`
+           : ''
+       }`,
       [crewId, userId],
     );
     return rows.map((row) => row.userId);
@@ -235,6 +246,10 @@ export class SocialNotificationService
       SELECT d."id", d."userId", 'crew.gather', $1, $2, $3, $4::jsonb, now()
       FROM "crew_members" r JOIN "devices" d ON d."userId" = r."userId"
       WHERE r."crewId" = $1 AND r."userId" <> $2
+        AND ($2 = $5::uuid OR NOT EXISTS (
+          SELECT 1 FROM "crew_member_blocks" b
+          WHERE b."userId" = r."userId" AND b."blockedUserId" = $2
+        ))
         AND ${PUSH_TARGET_SQL}
       ON CONFLICT ("deviceId", "eventKey") DO NOTHING`,
       [
@@ -242,12 +257,13 @@ export class SocialNotificationService
         actorUserId,
         `crew.gather:${gather.id}`,
         JSON.stringify(payload),
+        crew.ownerId,
       ],
     );
     await withInboxSavepoint(manager, async () => {
       await recordUserNotifications(
         manager,
-        await this.otherMembers(manager, crew.id, actorUserId),
+        await this.otherMembers(manager, crew.id, actorUserId, crew.ownerId),
         {
           type: 'crew.gather',
           festivalId: crew.festivalId,
@@ -444,7 +460,11 @@ export class SocialNotificationService
           OR (n."type" IN ('crew.status', 'crew.gather') AND EXISTS (
             SELECT 1 FROM "crew_members" m JOIN "crews" c ON c."id" = m."crewId"
             WHERE m."crewId" = n."subjectId" AND m."userId" = n."recipientUserId"
-              AND c."archivedAt" IS NULL)))`,
+              AND c."archivedAt" IS NULL
+              AND (c."ownerId" = n."actorUserId" OR NOT EXISTS (
+                SELECT 1 FROM "crew_member_blocks" b
+                WHERE b."userId" = n."recipientUserId" AND b."blockedUserId" = n."actorUserId"
+              )))))`,
       [job.id, job.leaseUntil],
     );
     const target = rows[0];

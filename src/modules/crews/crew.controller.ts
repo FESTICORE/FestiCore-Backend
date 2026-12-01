@@ -13,6 +13,7 @@ import {
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
+  ApiBody,
   ApiHeader,
   ApiOperation,
   ApiParam,
@@ -21,6 +22,7 @@ import {
 } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import type { Response } from 'express';
+import { AdminRoles } from '../admin/auth/admin-roles.decorator';
 import { CurrentUser } from '../auth/decorator/current-user.decorator';
 import { RequireCurrentTerms } from '../auth/decorator/require-current-terms.decorator';
 import { Public } from '../auth/decorator/public.decorator';
@@ -145,6 +147,7 @@ export class CrewController {
         name: '함께 즐겨요',
         festivalId: 'fst_2026',
         ownerId: '00000000-0000-4000-8000-000000000001',
+        memberCount: 1,
         members: [],
         inviteCode: null,
         inviteExpiresAt: null,
@@ -408,6 +411,63 @@ export class CrewController {
     return this.service.renameMember(id, user.userId, body?.nickname);
   }
 
+  @RequireCurrentTerms()
+  @Post(':crewId/members/:userId/report')
+  @ApiBearerAuth()
+  @Throttle({ default: { ttl: 60_000, limit: 10 } })
+  @ApiOperation({ summary: '크루원 신고' })
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['reason'],
+      properties: {
+        reason: { type: 'string', enum: ['nickname', 'harassment', 'other'] },
+        note: { type: 'string', maxLength: 200 },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 201,
+    schema: { example: { reportId: '00000000-0000-4000-8000-000000000042' } },
+  })
+  @ApiResponse({ status: 409, description: 'ALREADY_REPORTED' })
+  reportMember(
+    @Param('crewId') id: string,
+    @Param('userId') targetId: string,
+    @CurrentUser() user: AuthUser,
+    @Body() body: unknown,
+  ) {
+    return this.service.reportMember(id, user.userId, targetId, body);
+  }
+
+  @RequireCurrentTerms()
+  @Post(':crewId/members/:userId/block')
+  @ApiBearerAuth()
+  @HttpCode(200)
+  @ApiOperation({ summary: '내 화면에서 크루원 차단' })
+  @ApiResponse({
+    status: 400,
+    description: 'CANNOT_BLOCK_SELF · CANNOT_BLOCK_CREW_OWNER',
+  })
+  blockMember(
+    @Param('crewId') id: string,
+    @Param('userId') targetId: string,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.service.blockMember(id, user.userId, targetId);
+  }
+
+  @Delete('blocked/:userId')
+  @ApiBearerAuth()
+  @HttpCode(204)
+  @ApiOperation({ summary: '크루원 차단 해제' })
+  unblockMember(
+    @Param('userId') targetId: string,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.service.unblockMember(user.userId, targetId);
+  }
+
   @Delete(':crewId/members/:userId')
   @ApiBearerAuth()
   @HttpCode(204)
@@ -453,5 +513,19 @@ export class CrewController {
   @ApiResponse({ status: 204, description: '해산 완료, 본문 없음' })
   dissolve(@Param('crewId') id: string, @CurrentUser() user: AuthUser) {
     return this.service.dissolve(id, user.userId);
+  }
+}
+
+@ApiTags('Admin Crews')
+@ApiBearerAuth()
+@Controller('admin/crews')
+export class AdminCrewController {
+  constructor(private readonly service: CrewService) {}
+
+  @Get('reports')
+  @AdminRoles('editor', 'owner')
+  @ApiOperation({ summary: '최근 크루원 신고 100건 조회' })
+  reports() {
+    return this.service.reportedMembers();
   }
 }

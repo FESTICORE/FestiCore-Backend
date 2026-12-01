@@ -242,11 +242,16 @@ describe('FlagsService 내 대표 깃발·기수 깃발·코드 없는 기수 �
       });
     });
 
-    it('차단한 사용자의 깃발은 상세에서 404이고 익명·기수에게는 영향이 없다', async () => {
+    it('차단한 사용자의 깃발은 상세에서 404 FLAG_BLOCKED이고 익명·기수에게는 영향이 없다', async () => {
       flags.rows.push(flagRow());
       blockedIds = ['flg_1'];
+      flags.rows[0].hidden = true;
       await expect(service.detail('flg_1', 'user-1')).rejects.toMatchObject({
         response: { code: 'NOT_FOUND' },
+      });
+      flags.rows[0].hidden = false;
+      await expect(service.detail('flg_1', 'user-1')).rejects.toMatchObject({
+        response: { code: 'FLAG_BLOCKED' },
       });
       await expect(service.detail('flg_1')).resolves.toMatchObject({
         id: 'flg_1',

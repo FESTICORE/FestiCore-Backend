@@ -17,6 +17,7 @@ import {
   randomBytes,
 } from 'crypto';
 import { DataSource, EntityManager, In, IsNull, Repository } from 'typeorm';
+import { FLAG_BLOCKED_FOR_VIEWER } from './flag-block-visibility';
 import { AdminFestival } from '../admin/festival/festival.entity';
 import { AdminAuditService } from '../admin/audit/admin-audit.service';
 import { User } from '../auth/entity/user.entity';
@@ -390,8 +391,8 @@ export class FlagsService {
       });
     if (userId && !bearer && (await this.isBlockedFlag(userId, id)))
       throw new NotFoundException({
-        code: 'NOT_FOUND',
-        message: '깃발을 찾을 수 없습니다.',
+        code: 'FLAG_BLOCKED',
+        message: '차단한 깃발입니다.',
       });
     const follow = userId
       ? await this.follows.exists({ where: { flagId: id, userId } })
@@ -524,18 +525,45 @@ export class FlagsService {
     userId: string,
     manager?: EntityManager,
   ): Promise<string[]> {
-    const rows = await (manager ?? this.db).query<{ id: string }[]>(
-      `SELECT DISTINCT f."id" FROM "flags" f
-       JOIN "user_blocks" ub ON ub."userId" = $1
-       WHERE f."visibility" = 'public'
-         AND NOT EXISTS (SELECT 1 FROM "flag_bearers" me
-                         WHERE me."flagId" = f."id" AND me."userId" = $1)
-         AND (f."ownerId" = ub."blockedUserId"
-          OR EXISTS (SELECT 1 FROM "flag_bearers" fb
-                     WHERE fb."flagId" = f."id" AND fb."userId" = ub."blockedUserId"))`,
+    const rows = await this.blockedFlags(userId, manager);
+    return rows.map((row) => row.id);
+  }
+
+  private blockedFlags(userId: string, manager?: EntityManager) {
+    return (manager ?? this.db).query<{ id: string; name: string }[]>(
+      `SELECT DISTINCT f."id", f."name" FROM "flags" f
+       WHERE f."visibility" = 'public' AND ${FLAG_BLOCKED_FOR_VIEWER}
+       ORDER BY f."id"`,
       [userId],
     );
-    return rows.map((row) => row.id);
+  }
+
+  async blockedList(userId: string) {
+    const [flags, crewMembers] = await Promise.all([
+      this.blockedFlags(userId),
+      this.db.query<{ userId: string; nickname: string }[]>(
+        `SELECT "blockedUserId" AS "userId", "nickname" FROM "crew_member_blocks"
+         WHERE "userId" = $1 ORDER BY "createdAt" DESC, "blockedUserId"`,
+        [userId],
+      ),
+    ]);
+    return {
+      flags: flags.map(({ id, name }) => ({ flagId: id, name })),
+      crewMembers,
+    };
+  }
+
+  async unblock(flagId: string, userId: string) {
+    await this.db.transaction(async (manager) => {
+      await this.lockActiveUser(manager, userId);
+      if (!(await this.isBlockedFlag(userId, flagId, manager))) return;
+      // Preserve existing bearer-level blocks for other flags and for old data.
+      await manager.query(
+        `INSERT INTO "flag_block_exceptions" ("userId", "flagId")
+         VALUES ($1, $2) ON CONFLICT DO NOTHING`,
+        [userId, flagId],
+      );
+    });
   }
 
   private async isBlockedFlag(
@@ -544,15 +572,7 @@ export class FlagsService {
     manager?: EntityManager,
   ): Promise<boolean> {
     const rows = await (manager ?? this.db).query<unknown[]>(
-      `SELECT 1 FROM "user_blocks" ub
-       WHERE ub."userId" = $1
-         AND NOT EXISTS (SELECT 1 FROM "flag_bearers" me
-                         WHERE me."flagId" = $2 AND me."userId" = $1)
-         AND (EXISTS (SELECT 1 FROM "flags" f
-                      WHERE f."id" = $2 AND f."ownerId" = ub."blockedUserId")
-           OR EXISTS (SELECT 1 FROM "flag_bearers" fb
-                      WHERE fb."flagId" = $2 AND fb."userId" = ub."blockedUserId"))
-       LIMIT 1`,
+      `SELECT 1 FROM "flags" f WHERE f."id" = $2 AND ${FLAG_BLOCKED_FOR_VIEWER}`,
       [userId, flagId],
     );
     return rows.length > 0;
@@ -586,6 +606,14 @@ export class FlagsService {
         )
         .orIgnore()
         .execute();
+      await manager.query(
+        'DELETE FROM "flag_block_exceptions" WHERE "userId" = $1 AND "flagId" = $2',
+        [userId, id],
+      );
+      const exceptions = await manager.query<{ flagId: string }[]>(
+        'SELECT "flagId" FROM "flag_block_exceptions" WHERE "userId" = $1',
+        [userId],
+      );
       const targetIds = [...targets];
       const myFlags = new Set(
         (
@@ -605,6 +633,7 @@ export class FlagsService {
         ).map((row) => row.id),
       ]);
       for (const flagId of myFlags) theirFlags.delete(flagId);
+      for (const { flagId } of exceptions) theirFlags.delete(flagId);
       const followed = await manager.getRepository(FlagFollow).find({
         where: { userId, flagId: In([...theirFlags]) },
       });

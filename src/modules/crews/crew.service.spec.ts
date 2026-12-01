@@ -37,6 +37,7 @@ const crew: Crew = {
 function setup() {
   const crewRepository = {
     findOne: jest.fn().mockResolvedValue({ ...crew }),
+    query: jest.fn().mockResolvedValue([]),
     save: jest.fn((value: Crew) => Promise.resolve(value)),
   };
   const memberRepository = {

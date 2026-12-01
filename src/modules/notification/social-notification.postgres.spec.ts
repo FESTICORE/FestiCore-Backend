@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { DataSource } from 'typeorm';
+import { Moderation1792500114000 } from '../../database/migrations/1792500114000-moderation';
 import { SocialNotifications1792500042000 } from '../../database/migrations/1792500042000-social-notifications';
 import { SocialNotificationService } from './social-notification.service';
 
@@ -118,6 +119,7 @@ describePostgres('SocialNotificationService 큐 (PostgreSQL)', () => {
     )`);
     await db.query(`CREATE TABLE "crews" (
       "id" varchar(32) PRIMARY KEY,
+      "ownerId" uuid,
       "archivedAt" timestamptz
     )`);
     await db.query(`CREATE TABLE "crew_members" (
@@ -127,6 +129,7 @@ describePostgres('SocialNotificationService 큐 (PostgreSQL)', () => {
     const runner = db.createQueryRunner();
     try {
       await new SocialNotifications1792500042000().up(runner);
+      await new Moderation1792500114000().up(runner);
     } finally {
       await runner.release();
     }
@@ -156,7 +159,9 @@ describePostgres('SocialNotificationService 큐 (PostgreSQL)', () => {
 
   beforeEach(async () => {
     sendSocialNotification.mockReset();
-    await db.query('TRUNCATE "social_notification_deliveries", "crew_members"');
+    await db.query(
+      'TRUNCATE "social_notification_deliveries", "crew_members", "crew_member_blocks"',
+    );
     await db.query('INSERT INTO "crew_members" VALUES ($1, $2)', [
       crewId,
       recipient,
@@ -216,6 +221,23 @@ describePostgres('SocialNotificationService 큐 (PostgreSQL)', () => {
       expect((await job()).sentAt).toBeInstanceOf(Date);
     },
   );
+
+  it('차단한 크루원이 보낸 기존 모이기 작업은 차단 요청자에게 보내지 않는다', async () => {
+    await enqueue('crew.gather', crewId);
+    await db.query(
+      'INSERT INTO "crew_member_blocks" ("userId", "blockedUserId", "nickname") VALUES ($1, $2, $3)',
+      [recipient, actor, '차단한 크루원'],
+    );
+    const claimed = await service.claim();
+    if (!claimed) throw new Error('expected queued gather');
+    await service.deliver(claimed);
+
+    expect(sendSocialNotification).not.toHaveBeenCalled();
+    expect(await job()).toMatchObject({
+      status: 'cancelled',
+      lastErrorCode: 'TARGET_UNAVAILABLE',
+    });
+  });
 
   it('크루를 떠난 회원 작업은 보내지 않고 취소로 끝낸다', async () => {
     await enqueue('crew.gather', crewId);
