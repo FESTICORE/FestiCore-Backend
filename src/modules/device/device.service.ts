@@ -39,6 +39,8 @@ export type NotificationSettings = Record<
   boolean
 >;
 
+/** 탈퇴로 지워진 기기를 복구해 다시 만든 행의 임시 버전 값. 다음 등록이 실제 값으로 바꾼다. */
+export const RECOVERED_DEVICE_VERSION = 'recovered';
 @Injectable()
 export class DeviceService {
   private readonly logger = new Logger(DeviceService.name);
@@ -122,7 +124,9 @@ export class DeviceService {
       if (principal.kind === 'anonymous')
         throw new ForbiddenException('이미 등록된 기기입니다.');
       const owned = await this.ownedDevice(id, principal);
-      if ((owned.platform ?? 'ios') !== platform)
+      // 복구로 다시 만든 행은 플랫폼을 몰라 첫 등록에서 정한다.
+      const recovered = owned.appVersion === RECOVERED_DEVICE_VERSION;
+      if (!recovered && (owned.platform ?? 'ios') !== platform)
         throw new ForbiddenException(
           '다른 플랫폼으로 등록된 기기입니다. 새 기기 ID로 등록하세요.',
         );
@@ -131,6 +135,7 @@ export class DeviceService {
         this.ownerCondition(id, principal),
         {
           ...values,
+          ...(recovered ? { platform } : {}),
         },
       );
       if (update.affected !== 1) {
@@ -297,8 +302,20 @@ export class DeviceService {
         const previouslyUnbound = await manager.findOne(Device, {
           where: { id, userId: IsNull(), deviceTokenId: unbindKey },
         });
-        if (!previouslyUnbound)
+        if (previouslyUnbound) return;
+        // 탈퇴가 기기 행을 지운 뒤 앱이 남은 연결 정보로 복구하면 같은 ID의 익명 기기로 다시 만든다.
+        // 다음 기기 등록이 앱 버전·OS·로케일·플랫폼과 푸시 토큰을 채운다.
+        if (await manager.exists(Device, { where: { id } }))
           throw new ForbiddenException('기기 소유권을 확인할 수 없습니다.');
+        await manager.insert(Device, {
+          id,
+          userId: null,
+          deviceTokenId: unbindKey,
+          appVersion: RECOVERED_DEVICE_VERSION,
+          osVersion: RECOVERED_DEVICE_VERSION,
+          locale: 'und',
+          timezone: 'UTC',
+        });
         return;
       }
       await this.liveActivity.endDeviceForUnbind(id, manager);
