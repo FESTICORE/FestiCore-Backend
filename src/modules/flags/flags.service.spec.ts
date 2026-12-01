@@ -538,3 +538,77 @@ describe('FlagsService security boundaries', () => {
     );
   });
 });
+
+describe('FlagsService.blocked', () => {
+  const query = jest.fn();
+  const service = new FlagsService(
+    { query } as unknown as DataSource,
+    {} as ConfigService,
+    {} as Repository<Flag>,
+    {} as Repository<FlagFollow>,
+    {} as Repository<FlagPin>,
+    {} as Repository<FlagBearer>,
+    {} as Repository<FlagBearerCode>,
+    {} as Repository<FlagClaimAttempt>,
+    {} as FlagClaimThrottleService,
+    {} as Repository<FlagReport>,
+    {} as Repository<AdminFestival>,
+    {} as Repository<User>,
+    {} as ImageStorageService,
+    {} as FlagPackSyncService,
+    {} as AdminAuditService,
+    {} as SocialNotificationService,
+    {} as LiveActivityService,
+  );
+
+  beforeEach(() => query.mockReset());
+
+  it('깃발별 차단 수와 최근 차단 시각을 주고 차단한 사용자 정보는 내보내지 않는다', async () => {
+    query.mockResolvedValue([
+      {
+        id: 'flg_1',
+        name: '파란 깃발',
+        festivalId: 'fst_1',
+        hidden: false,
+        blockCount: 2,
+        latestAt: new Date('2026-11-30T12:00:00.000Z'),
+      },
+    ]);
+    const result = await service.blocked(2);
+    expect(query).toHaveBeenCalledWith(
+      expect.stringContaining('HAVING COUNT(DISTINCT ub."userId") >= $1'),
+      [2],
+    );
+    expect(result).toEqual({
+      items: [
+        {
+          flag: {
+            id: 'flg_1',
+            name: '파란 깃발',
+            festivalId: 'fst_1',
+            hidden: false,
+          },
+          blockCount: 2,
+          latestAt: '2026-11-30T12:00:00.000Z',
+        },
+      ],
+    });
+    expect(JSON.stringify(result)).not.toContain('userId');
+  });
+
+  it('차단 내역이 없으면 빈 목록이고 기본 최소 차단 수는 1이다', async () => {
+    query.mockResolvedValue([]);
+    await expect(service.blocked()).resolves.toEqual({ items: [] });
+    expect(query).toHaveBeenCalledWith(expect.any(String), [1]);
+  });
+
+  it.each([0, -1, 1.5, Number.NaN])(
+    'minBlocks %p는 400 VALIDATION이다',
+    async (value) => {
+      await expect(service.blocked(value)).rejects.toMatchObject({
+        status: 400,
+      });
+      expect(query).not.toHaveBeenCalled();
+    },
+  );
+});

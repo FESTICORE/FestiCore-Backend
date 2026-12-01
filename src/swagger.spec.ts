@@ -71,6 +71,9 @@ describe('Swagger 문서 분리', () => {
       '/api/v1/admin/flags/reported': {
         get: { responses: { 200: { description: 'OK' } } },
       },
+      '/api/v1/admin/flags/blocked': {
+        get: { responses: { 200: { description: 'OK' } } },
+      },
     };
     jest
       .spyOn(SwaggerModule, 'createDocument')
@@ -128,6 +131,7 @@ describe('Swagger 문서 분리', () => {
       '/api/v1/admin/audit',
       '/api/v1/admin/admins',
       '/api/v1/admin/flags/reported',
+      '/api/v1/admin/flags/blocked',
     ]);
     expect(Object.keys(documents.get('api-docs/flags')!.paths)).toEqual(
       publicPaths,

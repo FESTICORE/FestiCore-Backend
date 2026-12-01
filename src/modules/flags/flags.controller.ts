@@ -1551,6 +1551,49 @@ export class AdminFlagsController {
       min === undefined ? 3 : Number(min),
     );
   }
+  @Get('flags/blocked')
+  @AdminRoles('viewer', 'editor', 'owner')
+  @ApiOperation({
+    summary: '사용자 차단 내역 조회',
+    description:
+      'Bearer JWT와 viewer 이상 역할이 필요합니다. 기수가 차단당한 깃발별로 차단한 서로 다른 사용자 수와 최근 차단 시각을 최근순으로 반환합니다. 차단한 사용자 정보는 포함하지 않습니다.',
+  })
+  @ApiQuery({
+    name: 'minBlocks',
+    required: false,
+    description: '최소 차단 수, 1 이상의 정수. 기본값 1',
+    type: Number,
+    example: 1,
+  })
+  @ApiResponse({
+    status: 200,
+    description: '차단된 깃발, 차단 수, 최근 차단 시각 목록',
+    schema: {
+      example: {
+        items: [
+          {
+            flag: {
+              id: 'flg_123',
+              name: '파란 깃발',
+              festivalId: 'fst_123',
+              hidden: false,
+            },
+            blockCount: 2,
+            latestAt: '2026-11-30T12:00:00.000Z',
+          },
+        ],
+      },
+    },
+  })
+  @ApiResponse({
+    status: 400,
+    description: 'minBlocks가 1 이상의 정수가 아님',
+  })
+  @ApiResponse({ status: 401, description: '유효한 access JWT가 없습니다.' })
+  @ApiResponse({ status: 403, description: 'viewer 이상 권한 없음' })
+  blocked(@Query('minBlocks') min?: string) {
+    return this.service.blocked(min === undefined ? 1 : Number(min));
+  }
   @Post('flags/:flagId/hide')
   @AdminRoles('editor', 'owner')
   @ApiParam({ name: 'flagId', description: '숨길 깃발 ID', example: 'flg_123' })

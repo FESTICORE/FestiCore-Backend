@@ -44,6 +44,7 @@ describe('Flags HTTP authorization (e2e)', () => {
     claim: jest.fn().mockResolvedValue({ flagId: 'flag-1', isNew: true }),
     createCodes: jest.fn().mockResolvedValue({ codes: [] }),
     listCodes: jest.fn().mockResolvedValue({ items: [] }),
+    blocked: jest.fn().mockResolvedValue({ items: [] }),
     pinnedFlag: jest.fn().mockResolvedValue({ pinnedFlagId: null, flag: null }),
     myBearerFlags: jest.fn().mockResolvedValue({ items: [] }),
     register: jest.fn().mockResolvedValue({ flagId: 'flag-2', isNew: true }),
@@ -286,6 +287,22 @@ describe('Flags HTTP authorization (e2e)', () => {
       .set('Authorization', `Bearer ${await accessToken()}`)
       .expect(403);
     expect(service.listCodes).not.toHaveBeenCalled();
+  });
+
+  it('viewer JWT는 차단 내역을 조회하고 minBlocks를 전달한다', async () => {
+    const token = await accessToken();
+    adminAuth.findActiveByUserId.mockResolvedValueOnce({
+      id: 'admin-1',
+      email: 'admin@example.com',
+      role: 'viewer',
+    });
+    const response = await request(server)
+      .get('/api/v1/admin/flags/blocked?minBlocks=2')
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
+    expect((response.body as { data: unknown }).data).toEqual({ items: [] });
+    expect(service.blocked).toHaveBeenCalledWith(2);
+    await request(server).get('/api/v1/admin/flags/blocked').expect(401);
   });
 
   it('viewer JWT는 코드 생성을 거부하고 editor JWT는 허용한다', async () => {
