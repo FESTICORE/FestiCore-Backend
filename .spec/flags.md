@@ -8,30 +8,30 @@
 
 ## 앱 API
 
-| 메서드 | 경로 | 인증 | 요청과 결과 |
-| --- | --- | --- | --- |
-| GET | `/api/v1/flags/blocked` | 앱 JWT | 내가 차단한 사용자의 깃발 ID 목록 `{ flagIds }` (`:flagId`보다 먼저 선언) |
-| POST | `/api/v1/flags/:flagId/block` | 앱 JWT·약관 | 깃발의 모든 기수 차단, 200 `{ flagId, blockedFlagIds }` |
-| GET | `/api/v1/flags/:flagId` | 선택 | 공개 프로필·상태, 로그인 시 팔로우/기수 여부 |
-| GET | `/api/v1/flags/:flagId/photo` | 없음 | 공개 WebP 사진 |
-| GET | `/api/v1/flags/:flagId/thumbnail` | 없음 | 공개 WebP 썸네일 |
-| PUT | `/api/v1/flags/:flagId/follow` | 앱 JWT | `Idempotency-Key` 필수, 팔로우 |
-| DELETE | `/api/v1/flags/:flagId/follow` | 앱 JWT | 팔로우 해제 |
-| POST | `/api/v1/flags/:flagId/report` | 앱 JWT | 신고 사유·메모, 202 |
-| GET | `/api/v1/flags/:flagId/bearer` | 기수 | 기수 전용 상태, `no-store` |
-| PATCH | `/api/v1/flags/:flagId` | 기수 | 프로필 수정 |
-| POST | `/api/v1/flags/:flagId/festival-transfer` | 원래 기수·약관 | `Idempotency-Key` 필수, 기존 깃발을 다른 발행 축제로 이동, 200 |
-| POST | `/api/v1/flags/:flagId/status` | 기수 | `Idempotency-Key` 필수, 현장 상태 변경 |
-| POST | `/api/v1/flags/:flagId/photo` | 기수 | multipart `photo`(JPEG/PNG/HEIC/HEIF, 최대 5MB), WebP 변환·저장 |
-| POST | `/api/v1/flags/:flagId/co-bearers/invite` | 소유 기수 | 공동 기수 초대 |
-| DELETE | `/api/v1/flags/:flagId/co-bearers/:userId` | 소유 기수 | 공동 기수 해제, 204 |
-| POST | `/api/v1/bearer/claim` | 앱 JWT | 등록 코드·`X-Device-Id`로 기수 권한 신청 |
-| POST | `/api/v1/bearer/register` | 앱 JWT·약관 | `Idempotency-Key` 필수, 코드 없이 깃발 프로필 생성·원래 기수 등록, 201 |
-| GET | `/api/v1/me/follows` | 앱 JWT | 내 팔로우 목록, 선택 `festivalId` |
-| GET | `/api/v1/me/pinned-flag` | 앱 JWT | 내 대표 깃발 ID와 상세, 없으면 200 `null`, `no-store` |
-| PUT | `/api/v1/me/pinned-flag` | 앱 JWT | 내 대표 깃발 지정 |
-| GET | `/api/v1/me/bearer-flags` | 앱 JWT | 내가 기수인 깃발 목록, 선택 `festivalId`, `no-store` |
-| PUT | `/api/v1/me/bearer-mode` | 앱 JWT·약관 | `{ "enabled": boolean }`, 계정 기수 모드 켜기·끄기, `{ bearerMode }` |
+| 메서드 | 경로                                       | 인증           | 요청과 결과                                                               |
+| ------ | ------------------------------------------ | -------------- | ------------------------------------------------------------------------- |
+| GET    | `/api/v1/flags/blocked`                    | 앱 JWT         | 내가 차단한 사용자의 깃발 ID 목록 `{ flagIds }` (`:flagId`보다 먼저 선언) |
+| POST   | `/api/v1/flags/:flagId/block`              | 앱 JWT·약관    | 깃발의 모든 기수 차단, 200 `{ flagId, blockedFlagIds }`                   |
+| GET    | `/api/v1/flags/:flagId`                    | 선택           | 공개 프로필·상태, 로그인 시 팔로우/기수 여부                              |
+| GET    | `/api/v1/flags/:flagId/photo`              | 없음           | 공개 WebP 사진                                                            |
+| GET    | `/api/v1/flags/:flagId/thumbnail`          | 없음           | 공개 WebP 썸네일                                                          |
+| PUT    | `/api/v1/flags/:flagId/follow`             | 앱 JWT         | `Idempotency-Key` 필수, 팔로우                                            |
+| DELETE | `/api/v1/flags/:flagId/follow`             | 앱 JWT         | 팔로우 해제                                                               |
+| POST   | `/api/v1/flags/:flagId/report`             | 앱 JWT         | 신고 사유·메모, 202                                                       |
+| GET    | `/api/v1/flags/:flagId/bearer`             | 기수           | 기수 전용 상태, `no-store`                                                |
+| PATCH  | `/api/v1/flags/:flagId`                    | 기수           | 프로필 수정                                                               |
+| POST   | `/api/v1/flags/:flagId/festival-transfer`  | 원래 기수·약관 | `Idempotency-Key` 필수, 기존 깃발을 다른 발행 축제로 이동, 200            |
+| POST   | `/api/v1/flags/:flagId/status`             | 기수           | `Idempotency-Key` 필수, 현장 상태 변경                                    |
+| POST   | `/api/v1/flags/:flagId/photo`              | 기수           | multipart `photo`(JPEG/PNG/HEIC/HEIF, 최대 5MB), WebP 변환·저장           |
+| POST   | `/api/v1/flags/:flagId/co-bearers/invite`  | 소유 기수      | 공동 기수 초대                                                            |
+| DELETE | `/api/v1/flags/:flagId/co-bearers/:userId` | 소유 기수      | 공동 기수 해제, 204                                                       |
+| POST   | `/api/v1/bearer/claim`                     | 앱 JWT         | 등록 코드·`X-Device-Id`로 기수 권한 신청                                  |
+| POST   | `/api/v1/bearer/register`                  | 앱 JWT·약관    | `Idempotency-Key` 필수, 코드 없이 깃발 프로필 생성·원래 기수 등록, 201    |
+| GET    | `/api/v1/me/follows`                       | 앱 JWT         | 내 팔로우 목록, 선택 `festivalId`                                         |
+| GET    | `/api/v1/me/pinned-flag`                   | 앱 JWT         | 내 대표 깃발 ID와 상세, 없으면 200 `null`, `no-store`                     |
+| PUT    | `/api/v1/me/pinned-flag`                   | 앱 JWT         | 내 대표 깃발 지정                                                         |
+| GET    | `/api/v1/me/bearer-flags`                  | 앱 JWT         | 내가 기수인 깃발 목록, 선택 `festivalId`, `no-store`                      |
+| PUT    | `/api/v1/me/bearer-mode`                   | 앱 JWT·약관    | `{ "enabled": boolean }`, 계정 기수 모드 켜기·끄기, `{ bearerMode }`      |
 
 ### 사용자 차단
 
@@ -131,18 +131,19 @@
 
 ## 관리자 API
 
-| 메서드 | 경로 | 최소 역할 | 결과 |
-| --- | --- | --- | --- |
-| POST | `/api/v1/admin/festivals/:festivalId/bearer-codes` | editor | 등록 코드 생성, 관리자 행위 감사 기록 |
-| GET | `/api/v1/admin/festivals/:festivalId/bearer-codes` | viewer | 코드 현황 |
-| GET | `/api/v1/admin/festivals/:festivalId/bearers` | viewer | 기수 현황(별명, 소유자 여부, 연결 깃발, 숨김, 현장 상태, 기수가 공유한 존 `zoneId`·활동 `activity`·갱신 시각 `statusUpdatedAt`, 공유 전이면 `null`), `Cache-Control: no-store` |
-| GET | `/api/v1/admin/festivals/:festivalId/flags` | viewer | 깃발 현황(프로필, 전체 계획과 계획 공개, 팔로워, 신고 수, 숨김, 현장 상태) |
-| POST | `/api/v1/admin/festivals/:festivalId/flags` | editor | 기수 없는 깃발 생성(이름·소개·태그·사진 URL·홈 존·계획·계획 공개), 예정 상태로 시작, 감사 기록 |
-| PATCH | `/api/v1/admin/flags/:flagId` | editor | 프로필·사진 URL·계획·계획 공개 편집, 바뀐 필드의 전후 감사 기록 |
-| POST | `/api/v1/admin/flags/:flagId/force-status` | editor | 현장 상태(존·활동·상태) 강제 변경, 전후 감사 기록 |
-| GET | `/api/v1/admin/flags/reported` | viewer | 신고된 깃발 |
-| POST | `/api/v1/admin/flags/:flagId/hide` | editor | 공개 숨김, 변경 전후 감사 기록 |
-| POST | `/api/v1/admin/flags/:flagId/unhide` | editor | 숨김 해제, 변경 전후 감사 기록 |
+| 메서드 | 경로                                               | 최소 역할 | 결과                                                                                                                                                                                                                                                                                                          |
+| ------ | -------------------------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| POST   | `/api/v1/admin/festivals/:festivalId/bearer-codes` | editor    | 등록 코드 생성, 관리자 행위 감사 기록                                                                                                                                                                                                                                                                         |
+| GET    | `/api/v1/admin/festivals/:festivalId/bearer-codes` | viewer    | 코드 현황                                                                                                                                                                                                                                                                                                     |
+| GET    | `/api/v1/admin/festivals/:festivalId/bearers`      | viewer    | 기수 현황(별명, 소유자 여부, 연결 깃발, 숨김, 현장 상태, 기수가 공유한 존 `zoneId`·활동 `activity`·갱신 시각 `statusUpdatedAt`, 공유 전이면 `null`), `Cache-Control: no-store`                                                                                                                                |
+| GET    | `/api/v1/admin/festivals/:festivalId/flags`        | viewer    | 깃발 현황(프로필, 전체 계획과 계획 공개, 팔로워, 신고 수, 숨김, 현장 상태)                                                                                                                                                                                                                                    |
+| POST   | `/api/v1/admin/festivals/:festivalId/flags`        | editor    | 기수 없는 깃발 생성(이름·소개·태그·사진 URL·홈 존·계획·계획 공개), 예정 상태로 시작, 감사 기록                                                                                                                                                                                                                |
+| PATCH  | `/api/v1/admin/flags/:flagId`                      | editor    | 프로필·사진 URL·계획·계획 공개 편집, 바뀐 필드의 전후 감사 기록                                                                                                                                                                                                                                               |
+| POST   | `/api/v1/admin/flags/:flagId/force-status`         | editor    | 현장 상태(존·활동·상태) 강제 변경, 전후 감사 기록                                                                                                                                                                                                                                                             |
+| GET    | `/api/v1/admin/flags/reported`                     | viewer    | 신고된 깃발                                                                                                                                                                                                                                                                                                   |
+| GET    | `/api/v1/admin/flags/blocked?minBlocks=`           | viewer    | 기수가 차단당한 깃발 `{ items: [{ flag: { id, name, festivalId, hidden }, blockCount, latestAt }] }`. `blockCount`는 그 깃발 기수(flag_bearers·소유자)를 차단한 서로 다른 사용자 수, `latestAt` 내림차순. `minBlocks`는 1 이상 정수(기본 1), 아니면 400 `VALIDATION`. 차단한 사용자 식별 정보는 내보내지 않음 |
+| POST   | `/api/v1/admin/flags/:flagId/hide`                 | editor    | 공개 숨김, 변경 전후 감사 기록                                                                                                                                                                                                                                                                                |
+| POST   | `/api/v1/admin/flags/:flagId/unhide`               | editor    | 숨김 해제, 변경 전후 감사 기록                                                                                                                                                                                                                                                                                |
 
 ## 개발 DB 목 데이터
 

@@ -1671,6 +1671,47 @@ export class FlagsService {
     };
   }
 
+  /** 기수(flag_bearers·소유자)가 차단당한 깃발별 차단 사용자 수. 차단한 사람의 식별 정보는 내보내지 않는다. */
+  async blocked(minBlocks = 1) {
+    if (!Number.isInteger(minBlocks) || minBlocks < 1)
+      throw new BadRequestException({ code: 'VALIDATION' });
+    const rows = await this.db.query<
+      {
+        id: string;
+        name: string;
+        festivalId: string;
+        hidden: boolean;
+        blockCount: number;
+        latestAt: Date | string;
+      }[]
+    >(
+      `SELECT f."id", f."name", f."festivalId", f."hidden",
+              COUNT(DISTINCT ub."userId")::int AS "blockCount",
+              MAX(ub."createdAt") AS "latestAt"
+       FROM "flags" f
+       JOIN "user_blocks" ub
+         ON ub."blockedUserId" = f."ownerId"
+         OR EXISTS (SELECT 1 FROM "flag_bearers" fb
+                    WHERE fb."flagId" = f."id" AND fb."userId" = ub."blockedUserId")
+       GROUP BY f."id"
+       HAVING COUNT(DISTINCT ub."userId") >= $1
+       ORDER BY "latestAt" DESC, f."id" ASC`,
+      [minBlocks],
+    );
+    return {
+      items: rows.map((row) => ({
+        flag: {
+          id: row.id,
+          name: row.name,
+          festivalId: row.festivalId,
+          hidden: row.hidden,
+        },
+        blockCount: row.blockCount,
+        latestAt: new Date(row.latestAt).toISOString(),
+      })),
+    };
+  }
+
   async setHidden(id: string, hidden: boolean, actor: string) {
     const changedFestivals = await this.db.transaction(async (manager) => {
       const repo = manager.getRepository(Flag);
