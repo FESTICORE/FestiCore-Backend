@@ -151,3 +151,14 @@ export class FlagIdempotency {
   @Column({ type: 'jsonb' }) response!: Record<string, unknown>;
   @Column({ type: 'timestamptz' }) expiresAt!: Date;
 }
+
+@Entity('user_blocks')
+@Index('IDX_user_blocks_user_blocked', ['userId', 'blockedUserId'], {
+  unique: true,
+})
+export class UserBlock {
+  @PrimaryGeneratedColumn('uuid') id!: string;
+  @Column({ type: 'uuid' }) userId!: string;
+  @Column({ type: 'uuid' }) blockedUserId!: string;
+  @CreateDateColumn({ type: 'timestamptz' }) createdAt!: Date;
+}

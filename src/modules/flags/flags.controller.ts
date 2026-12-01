@@ -173,6 +173,24 @@ export class FlagsController {
       .send(bytes);
   }
 
+  // 아래 `:flagId` 패턴보다 먼저 선언해 `blocked`가 깃발 ID로 잡히지 않게 한다.
+  @Get('blocked')
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: '내가 차단한 사용자의 깃발 ID 목록',
+    description:
+      '내가 차단한 사용자가 기수 또는 소유자인 모든 깃발 ID입니다(축제 무관). 클라이언트가 축제 팩·지도·팔로우 목록에서 이 ID를 걸러냅니다.',
+  })
+  @ApiResponse({
+    status: 200,
+    description: '차단한 사용자의 깃발 ID 목록',
+    schema: { example: { flagIds: ['flg_123', 'flg_456'] } },
+  })
+  @ApiResponse({ status: 401, description: '앱 access 토큰 없음 또는 만료' })
+  async blocked(@CurrentUser() user: AuthUser) {
+    return { flagIds: await this.service.blockedFlagIds(user.userId) };
+  }
+
   @Public()
   @Get(':flagId')
   @ApiOperation({
@@ -341,6 +359,32 @@ export class FlagsController {
     @Body() body: unknown,
   ) {
     return this.service.report(id, user.userId, body);
+  }
+
+  @RequireCurrentTerms()
+  @Post(':flagId/block')
+  @HttpCode(200)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: '깃발 기수 차단',
+    description:
+      '깃발의 모든 기수(원래 기수와 공동 기수)를 차단합니다. 이미 차단한 사용자는 무시하는 멱등 요청입니다. 차단한 사용자의 깃발에 대한 내 팔로우는 같은 트랜잭션에서 지우고 followerCount와 대표 깃발을 맞춥니다. 차단 해제 API는 없습니다.',
+  })
+  @ApiResponse({
+    status: 200,
+    description: '차단한 깃발과 내가 차단한 사용자의 전체 깃발 ID 목록',
+    schema: {
+      example: { flagId: 'flg_123', blockedFlagIds: ['flg_123', 'flg_456'] },
+    },
+  })
+  @ApiResponse({
+    status: 400,
+    description: '내가 기수인 깃발(code: CANNOT_BLOCK_SELF)',
+  })
+  @ApiResponse({ status: 401, description: '앱 access 토큰 없음 또는 만료' })
+  @ApiResponse({ status: 404, description: '공개되지 않은 깃발' })
+  block(@Param('flagId') id: string, @CurrentUser() user: AuthUser) {
+    return this.service.block(id, user.userId);
   }
 
   @Get(':flagId/bearer')

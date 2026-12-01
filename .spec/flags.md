@@ -10,6 +10,8 @@
 
 | 메서드 | 경로 | 인증 | 요청과 결과 |
 | --- | --- | --- | --- |
+| GET | `/api/v1/flags/blocked` | 앱 JWT | 내가 차단한 사용자의 깃발 ID 목록 `{ flagIds }` (`:flagId`보다 먼저 선언) |
+| POST | `/api/v1/flags/:flagId/block` | 앱 JWT·약관 | 깃발의 모든 기수 차단, 200 `{ flagId, blockedFlagIds }` |
 | GET | `/api/v1/flags/:flagId` | 선택 | 공개 프로필·상태, 로그인 시 팔로우/기수 여부 |
 | GET | `/api/v1/flags/:flagId/photo` | 없음 | 공개 WebP 사진 |
 | GET | `/api/v1/flags/:flagId/thumbnail` | 없음 | 공개 WebP 썸네일 |
@@ -30,6 +32,16 @@
 | PUT | `/api/v1/me/pinned-flag` | 앱 JWT | 내 대표 깃발 지정 |
 | GET | `/api/v1/me/bearer-flags` | 앱 JWT | 내가 기수인 깃발 목록, 선택 `festivalId`, `no-store` |
 | PUT | `/api/v1/me/bearer-mode` | 앱 JWT·약관 | `{ "enabled": boolean }`, 계정 기수 모드 켜기·끄기, `{ bearerMode }` |
+
+### 사용자 차단
+
+- `user_blocks(userId, blockedUserId)`에 저장한다. 고유 인덱스 `IDX_user_blocks_user_blocked`, 두 사용자 FK는 `ON DELETE CASCADE`라 탈퇴하면 함께 지워진다.
+- `POST /flags/:flagId/block`은 그 깃발의 모든 기수(`flag_bearers`와 `flags.ownerId`)를 차단한다. 이미 차단한 사용자는 무시해 멱등이다.
+  내가 그 깃발의 기수면 400 `CANNOT_BLOCK_SELF`, 공개 조회할 수 없거나 숨긴 깃발, 남은 기수가 없는 깃발이면 404 `NOT_FOUND`다.
+- 같은 트랜잭션에서 차단한 사용자가 기수인 깃발(내가 기수인 깃발은 제외)에 대한 내 팔로우를 지운다. 팔로우 해제와 같은 부수효과(`followerCount`, 대표 깃발 교체, live activity 큐)를 따르고, 팔로우 없이 대표로 남은 차단 깃발은 `null`로 비운다.
+- `GET /flags/blocked`는 차단한 사용자가 기수 또는 소유자인 공개 깃발 ID를 준다(축제 무관, 내가 기수인 깃발은 제외). 축제 팩은 공유 캐시라 사용자별로 바꾸지 않고, 클라이언트가 이 결과로 거른다.
+- 차단한 사용자의 깃발은 로그인 조회자(기수 제외)의 `GET /flags/:flagId`, `PUT /flags/:flagId/follow`, 대표 지정(`PUT /me/pinned-flag`)에서 404 `NOT_FOUND`다. `GET /me/follows`는 빼고 `GET /me/pinned-flag`는 `null`로 본다.
+- 차단 해제 API는 없다. 차단한 뒤 상대가 공동 기수로 합류한 깃발의 기존 팔로우는 지우지 않고 조회에서만 거른다.
 
 ### 내 대표 깃발 조회
 
