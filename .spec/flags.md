@@ -153,6 +153,16 @@
 - 대상은 `--festival <id>` 또는 깃발을 쓰고 존 2개·셋 4개 이상인 첫 발행 축제다.
 - 실행: `railway run -e develop -s <백엔드 서비스> -- sh -c 'DATABASE_URL="$DATABASE_PUBLIC_URL" npm run flags:seed-dev -- --apply'`
 
+## 심사용 데이터
+
+- `src/database/seed-review.ts`가 App Store 심사용 사용자 2명(`review` provider, 토큰·비밀번호 없음, 닉네임 `FestiCore Review`),
+  공개 깃발 `FestiCore Review`(`flg_review_festicore`, 활동 중, 첫 존·앞 셋 3개)와 크루 `Review Crew`(`flg_review_crew`, 초대 코드 `234567`)를 고정 ID로 넣는다. 다시 실행하면 덮어쓴다.
+- 크루 이름은 CrewService 제한(12자) 때문에 `Review Crew`다. 초대 만료는 일반 48시간이 아니라 `--crew-festival` 축제의 크루 보관 시각이다.
+- `--flag-festival <id>`와 `--crew-festival <id>`는 필수다. 기본은 dry-run이며 `--apply`가 있어야 쓴다.
+- `RAILWAY_ENVIRONMENT_NAME`이 `develop` 또는 `production`일 때만 실행하고, production은 `--allow-production`이 더 필요하다.
+- 같은 축제에 같은 이름의 다른 깃발이나 다른 크루가 쓰는 초대 코드가 있으면 실패한다.
+- 실행: `npm run review:seed -- --flag-festival <id> --crew-festival <id> [--apply] [--allow-production]`
+
 ## 실패·보안·검증
 
 - 비공개 또는 숨김 깃발의 공개 조회와 사진은 404다. 기수 전용 쓰기는 소유권을 확인한다.
