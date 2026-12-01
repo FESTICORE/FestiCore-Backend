@@ -88,6 +88,14 @@ describe('FlagsService 내 대표 깃발·기수 깃발·코드 없는 기수 �
   let invalidatePacks: jest.Mock;
   let service: FlagsService;
   let activeUsers: Set<string>;
+  let blockedIds: string[];
+  /** user_blocks 조회를 흉내 낸다. blockedIds가 차단한 사용자의 깃발이다. */
+  const blockQuery = (sql: string, params: string[]) =>
+    sql.includes('SELECT DISTINCT')
+      ? blockedIds.map((id) => ({ id }))
+      : blockedIds.includes(params[1])
+        ? [{ '?column?': 1 }]
+        : [];
 
   const publishedPack = {
     zones: [{ id: 'zone_a' }],
@@ -133,6 +141,7 @@ describe('FlagsService 내 대표 깃발·기수 깃발·코드 없는 기수 �
       { id: 'user-2', bearerModeOff: false },
     );
     activeUsers = new Set(['user-1', 'user-2']);
+    blockedIds = [];
     festivals.rows.push(
       { id: 'fst_1', published: publishedPack, draft: null },
       { id: 'fst_2', published: publishedPack, draft: null },
@@ -145,9 +154,11 @@ describe('FlagsService 내 대표 깃발·기수 깃발·코드 없는 기수 �
     const manager = {
       query: jest.fn((sql: string, params: string[]) =>
         Promise.resolve(
-          sql.includes('FROM "users"') && !activeUsers.has(params[0])
-            ? []
-            : [{ id: params[0] }],
+          sql.includes('"user_blocks"')
+            ? blockQuery(sql, params)
+            : sql.includes('FROM "users"') && !activeUsers.has(params[0])
+              ? []
+              : [{ id: params[0] }],
         ),
       ),
       getRepository: (entity: unknown) => {
@@ -162,6 +173,9 @@ describe('FlagsService 내 대표 깃발·기수 깃발·코드 없는 기수 �
       },
     };
     const db = {
+      query: jest.fn((sql: string, params: string[]) =>
+        Promise.resolve(blockQuery(sql, params)),
+      ),
       transaction: (work: (value: typeof manager) => Promise<unknown>) =>
         work(manager),
     };
@@ -215,6 +229,54 @@ describe('FlagsService 내 대표 깃발·기수 깃발·코드 없는 기수 �
           hidden: false,
         },
       });
+    });
+
+    it('차단한 사용자의 깃발이 대표로 남아 있어도 대표로 보지 않는다', async () => {
+      flags.rows.push(flagRow());
+      follows.rows.push({ id: 'f1', userId: 'user-1', flagId: 'flg_1' });
+      pins.rows.push({ userId: 'user-1', flagId: 'flg_1' });
+      blockedIds = ['flg_1'];
+      await expect(service.pinnedFlag('user-1')).resolves.toEqual({
+        pinnedFlagId: null,
+        flag: null,
+      });
+    });
+
+    it('차단한 사용자의 깃발은 상세에서 404이고 익명·기수에게는 영향이 없다', async () => {
+      flags.rows.push(flagRow());
+      blockedIds = ['flg_1'];
+      await expect(service.detail('flg_1', 'user-1')).rejects.toMatchObject({
+        response: { code: 'NOT_FOUND' },
+      });
+      await expect(service.detail('flg_1')).resolves.toMatchObject({
+        id: 'flg_1',
+      });
+      bearers.rows.push({ flagId: 'flg_1', userId: 'user-1' });
+      await expect(service.detail('flg_1', 'user-1')).resolves.toMatchObject({
+        isBearer: true,
+      });
+    });
+
+    it('팔로우 목록에서 차단한 사용자의 깃발을 뺀다', async () => {
+      follows.rows.push(
+        {
+          id: 'f1',
+          userId: 'user-1',
+          flagId: 'flg_1',
+          festivalId: 'fst_1',
+          followedAt: new Date('2026-11-10T00:00:00.000Z'),
+        },
+        {
+          id: 'f2',
+          userId: 'user-1',
+          flagId: 'flg_2',
+          festivalId: 'fst_1',
+          followedAt: new Date('2026-11-11T00:00:00.000Z'),
+        },
+      );
+      blockedIds = ['flg_1'];
+      const result = await service.myFollows('user-1');
+      expect(result.items.map((item) => item.flagId)).toEqual(['flg_2']);
     });
 
     it('대표 깃발이 없으면 200 응답용 null 값을 준다', async () => {

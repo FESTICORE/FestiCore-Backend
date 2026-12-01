@@ -37,6 +37,10 @@ describe('Flags HTTP authorization (e2e)', () => {
     bearerView: jest.fn().mockResolvedValue({ flagId: 'flag-1' }),
     follow: jest.fn().mockResolvedValue({ following: true }),
     unfollow: jest.fn().mockResolvedValue({ following: false }),
+    block: jest
+      .fn()
+      .mockResolvedValue({ flagId: 'flag-1', blockedFlagIds: ['flag-1'] }),
+    blockedFlagIds: jest.fn().mockResolvedValue(['flag-1']),
     claim: jest.fn().mockResolvedValue({ flagId: 'flag-1', isNew: true }),
     createCodes: jest.fn().mockResolvedValue({ codes: [] }),
     listCodes: jest.fn().mockResolvedValue({ items: [] }),
@@ -144,6 +148,36 @@ describe('Flags HTTP authorization (e2e)', () => {
       flagId: 'flag-1',
     });
     expect(response.headers['cache-control']).toBe('private, max-age=30');
+  });
+
+  it('차단 목록과 차단은 로그인과 약관 동의를 요구하고 blocked를 깃발 ID로 잡지 않는다', async () => {
+    await request(server).get('/api/v1/flags/blocked').expect(401);
+    await request(server).post('/api/v1/flags/flag-1/block').expect(401);
+    const token = await accessToken();
+    const list = await request(server)
+      .get('/api/v1/flags/blocked')
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
+    expect((list.body as { data: unknown }).data).toEqual({
+      flagIds: ['flag-1'],
+    });
+    expect(service.blockedFlagIds).toHaveBeenCalledWith('user-1');
+    expect(service.detail).not.toHaveBeenCalled();
+    const blocked = await request(server)
+      .post('/api/v1/flags/flag-1/block')
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
+    expect((blocked.body as { data: unknown }).data).toEqual({
+      flagId: 'flag-1',
+      blockedFlagIds: ['flag-1'],
+    });
+    expect(service.block).toHaveBeenCalledWith('flag-1', 'user-1');
+    acceptedTerms = false;
+    const denied = await request(server)
+      .post('/api/v1/flags/flag-1/block')
+      .set('Authorization', `Bearer ${token}`)
+      .expect(403);
+    expect((denied.body as { code: string }).code).toBe('TERMS_REQUIRED');
   });
 
   it('공개 사진은 인증 없이 볼 수 있고 이미지 응답에 MIME 고정과 nosniff를 적용한다', async () => {

@@ -22,6 +22,7 @@ import {
   FlagPin,
   FlagReport,
   FlagStatusEvent,
+  UserBlock,
 } from './flag.entity';
 import { FlagsService } from './flags.service';
 import { FlagClaimThrottleService } from './flag-claim-throttle.service';
@@ -44,6 +45,7 @@ import { NotificationModule } from '../notification/notification.module';
       FlagClaimBudget,
       FlagReport,
       FlagStatusEvent,
+      UserBlock,
       AdminFestival,
       User,
     ]),
