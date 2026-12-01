@@ -135,8 +135,9 @@ async function seedFlag(
     throw new Error(`깃발을 쓰지 않는 축제입니다: ${festivalId}`);
   const zones = ids(festival.published?.zones);
   const sets = ids(festival.published?.sets);
-  if (!zones.length || !sets.length)
-    throw new Error(`발행 팩에 존과 셋이 있어야 합니다: ${festivalId}`);
+  // 운영 팩의 셋에는 id가 없을 수 있다. 그때는 계획 없이 만든다.
+  if (!zones.length)
+    throw new Error(`발행 팩에 존이 있어야 합니다: ${festivalId}`);
 
   const flags = manager.getRepository(Flag);
   const sameName = await flags.findOne({
