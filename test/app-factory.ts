@@ -7,6 +7,10 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { DataSource, EntityManager, IsNull } from 'typeorm';
 import { AllExceptionsFilter } from '../src/common/filters/all-exceptions.filter';
 import { ResponseInterceptor } from '../src/common/interceptors/response.interceptor';
+import {
+  GLOBAL_PREFIX,
+  GLOBAL_PREFIX_OPTIONS,
+} from '../src/config/http-prefix';
 import { AuthController } from '../src/modules/auth/controller/auth.controller';
 import { MeController } from '../src/modules/auth/controller/me.controller';
 import { RefreshToken } from '../src/modules/auth/entity/refresh-token.entity';
@@ -22,6 +26,7 @@ import { LiveActivityService } from '../src/modules/notification/live-activity.s
 import { HealthController } from '../src/modules/health/controller/health.controller';
 import { HealthService } from '../src/modules/health/service/health.service';
 import { LegalController } from '../src/modules/legal/legal.controller';
+import { AppAdsController } from '../src/modules/legal/app-ads.controller';
 import { LegalService } from '../src/modules/legal/legal.service';
 import { DEFAULT_PRIVACY_CONTENT } from '../src/modules/legal/privacy-content';
 import { CacheService } from '../src/modules/redis/service/cache.service';
@@ -181,6 +186,7 @@ export async function createTestApp(): Promise<TestContext> {
       MeController,
       HealthController,
       LegalController,
+      AppAdsController,
     ],
     providers: [
       AuthService,
@@ -213,7 +219,7 @@ export async function createTestApp(): Promise<TestContext> {
   }).compile();
 
   const app = moduleRef.createNestApplication();
-  app.setGlobalPrefix('api/v1');
+  app.setGlobalPrefix(GLOBAL_PREFIX, GLOBAL_PREFIX_OPTIONS);
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,

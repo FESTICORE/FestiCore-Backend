@@ -2,8 +2,14 @@ import express from 'express';
 import type { RequestHandler } from 'express';
 import { NestFactory } from '@nestjs/core';
 import request from 'supertest';
+import { RequestMethod } from '@nestjs/common';
 
 jest.mock('@nestjs/core', () => ({ NestFactory: { create: jest.fn() } }));
+// Bootstrap configuration tests do not start telemetry or websocket services.
+jest.mock('./instrument', () => ({}));
+jest.mock('./modules/public/public-festival-updates.gateway', () => ({
+  PublicFestivalUpdatesGateway: class {},
+}));
 jest.mock('./gateway/public-websocket.adapter', () => ({
   PublicWebSocketAdapter: class {},
 }));
@@ -35,6 +41,12 @@ describe('Railway client IP', () => {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     require('./main');
     await new Promise((resolve) => setImmediate(resolve));
+    expect(app.setGlobalPrefix).toHaveBeenCalledWith('api/v1', {
+      exclude: [
+        { path: 'app-ads.txt', method: RequestMethod.GET },
+        { path: 'app-ads.txt', method: RequestMethod.HEAD },
+      ],
+    });
     expressApp.get('/ip', (req, res) => res.json({ ip: req.ip }));
 
     const trusted = await request(expressApp)

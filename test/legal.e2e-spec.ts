@@ -15,6 +15,37 @@ describe('Public legal pages (e2e)', () => {
     await ctx.app.close();
   });
 
+  it('serves the authorized seller at the root without auth or a JSON envelope', async () => {
+    const response = await request(server).get('/app-ads.txt').expect(200);
+
+    expect(response.headers['content-type']).toBe('text/plain; charset=utf-8');
+    expect(response.headers['cache-control']).toBe('public, max-age=3600');
+    expect(response.text).toBe(
+      'google.com, pub-4899603391202457, DIRECT, f08c47fec0942fa0\n',
+    );
+    expect(ctx.dataSource.query).not.toHaveBeenCalled();
+  });
+
+  it('supports crawler HEAD requests with identical content headers and no body', async () => {
+    const response = await request(server).head('/app-ads.txt').expect(200);
+
+    expect(response.headers['content-type']).toBe('text/plain; charset=utf-8');
+    expect(response.headers['cache-control']).toBe('public, max-age=3600');
+    expect(response.headers['content-length']).toBe('59');
+    expect(response.text).toBeUndefined();
+  });
+
+  it('does not expose a duplicate prefixed seller endpoint', async () => {
+    await request(server).get('/api/v1/app-ads.txt').expect(404);
+    await request(server).head('/api/v1/app-ads.txt').expect(404);
+    await request(server).post('/app-ads.txt').expect(404);
+  });
+
+  it('keeps the legal home under the API prefix and private routes protected', async () => {
+    await request(server).get('/legal/home').expect(404);
+    await request(server).get('/api/v1/me').expect(401);
+  });
+
   it.each(['home', 'privacy', 'terms', 'location', 'sources'])(
     'serves %s without authentication as HTML',
     async (name) => {
