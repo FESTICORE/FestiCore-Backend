@@ -186,7 +186,7 @@ export class SocialNotificationService
     await withInboxSavepoint(manager, async () => {
       await recordUserNotifications(
         manager,
-        await this.otherMembers(manager, crew.id, joinedUserId),
+        await this.otherMembers(manager, crew.id, joinedUserId, crew.ownerId),
         {
           type: 'crew.member_joined',
           festivalId: crew.festivalId,
@@ -268,7 +268,11 @@ export class SocialNotificationService
           type: 'crew.gather',
           festivalId: crew.festivalId,
           ...socialAlertText('crew.gather', payload),
-          subject: { crewId: crew.id, gatherId: gather.id },
+          subject: {
+            crewId: crew.id,
+            gatherId: gather.id,
+            userId: actorUserId,
+          },
           dedupeKey: `crew.gather:${gather.id}`,
         },
       );

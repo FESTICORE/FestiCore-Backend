@@ -67,9 +67,27 @@ const PURGE_BATCH = 1000;
 const FESTIVAL_ID = /^fst_[0-9a-z]{1,28}$/;
 export const NOTIFICATION_ID = /^ntf_[0-9a-f]{32}$/;
 const RETAINED = `"createdAt" > now() - (${RETENTION_DAYS} * interval '1 day')`;
+// 예전 모이기 알림에는 userId가 없어 남아 있는 모이기 기록에서 보낸 사람을 조회한다.
 const VISIBLE = `("type" <> 'flag.status' OR NOT EXISTS (
   SELECT 1 FROM "flags" f WHERE f."id" = ("user_notifications"."subject"->>'flagId')
     AND ${FLAG_BLOCKED_FOR_VIEWER}
+)) AND ("type" NOT IN ('crew.status', 'crew.gather', 'crew.member_joined') OR NOT EXISTS (
+  SELECT 1 FROM "crew_member_blocks" b
+  WHERE b."userId" = "user_notifications"."userId"
+    AND b."blockedUserId"::text = COALESCE(
+      "user_notifications"."subject"->>'userId',
+      (SELECT g."byUserId"::text FROM "crew_gathers" g
+       WHERE "user_notifications"."type" = 'crew.gather'
+         AND g."crewId" = ("user_notifications"."subject"->>'crewId')
+         AND g."id" = CASE
+           WHEN ("user_notifications"."subject"->>'gatherId') ~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
+           THEN ("user_notifications"."subject"->>'gatherId')::uuid
+         END)
+    )
+    AND NOT EXISTS (
+      SELECT 1 FROM "crews" c WHERE c."id" = ("user_notifications"."subject"->>'crewId')
+        AND c."ownerId" = b."blockedUserId"
+    )
 ))`;
 
 function invalid(message: string): BadRequestException {

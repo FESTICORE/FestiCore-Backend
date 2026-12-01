@@ -422,7 +422,7 @@ export class CrewController {
       required: ['reason'],
       properties: {
         reason: { type: 'string', enum: ['nickname', 'harassment', 'other'] },
-        note: { type: 'string', maxLength: 200 },
+        note: { type: 'string', maxLength: 200, nullable: true },
       },
     },
   })

@@ -18,10 +18,11 @@ export class Moderation1792500114000 implements MigrationInterface {
         "createdAt" timestamptz NOT NULL DEFAULT now(),
         PRIMARY KEY ("userId", "blockedUserId")
       )`);
+    // 크루가 해산돼도 관리자 신고 기록에 원래 식별자를 남긴다.
     await queryRunner.query(`
       CREATE TABLE "crew_member_reports" (
         "id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-        "crewId" varchar(32) NOT NULL REFERENCES "crews"("id") ON DELETE CASCADE,
+        "crewId" varchar(32) NOT NULL,
         "userId" uuid NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
         "reportedUserId" uuid NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
         "nickname" varchar(12) NOT NULL,

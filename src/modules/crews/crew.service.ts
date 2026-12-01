@@ -423,11 +423,12 @@ export class CrewService {
   ) {
     const { reason, note } =
       body && typeof body === 'object' ? (body as Record<string, unknown>) : {};
+    const normalizedNote = typeof note === 'string' ? note.trim() : undefined;
     if (
       typeof reason !== 'string' ||
       !['nickname', 'harassment', 'other'].includes(reason) ||
-      (note !== undefined &&
-        (typeof note !== 'string' || [...note].length > 200))
+      (note !== undefined && note !== null && normalizedNote === undefined) ||
+      (normalizedNote && [...normalizedNote].length > 200)
     )
       throw new BadRequestException(
         error('VALIDATION', '신고 사유가 올바르지 않습니다.'),
@@ -448,7 +449,14 @@ export class CrewService {
         `INSERT INTO "crew_member_reports"
          ("crewId", "userId", "reportedUserId", "nickname", "reason", "note")
          VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT DO NOTHING RETURNING "id"`,
-        [crewId, userId, target.userId, target.nickname, reason, note ?? null],
+        [
+          crewId,
+          userId,
+          target.userId,
+          target.nickname,
+          reason,
+          normalizedNote || null,
+        ],
       );
       if (!rows.length)
         throw new ConflictException(
@@ -507,6 +515,7 @@ export class CrewService {
       {
         id: string;
         crewId: string;
+        crewDeleted: boolean;
         reportedUserId: string;
         nickname: string;
         reason: string;
@@ -514,8 +523,10 @@ export class CrewService {
         createdAt: Date;
       }[]
     >(
-      `SELECT "id", "crewId", "reportedUserId", "nickname", "reason", "note", "createdAt"
-       FROM "crew_member_reports" ORDER BY "createdAt" DESC, "id" DESC LIMIT 100`,
+      `SELECT r."id", r."crewId", c."id" IS NULL AS "crewDeleted",
+         r."reportedUserId", r."nickname", r."reason", r."note", r."createdAt"
+       FROM "crew_member_reports" r LEFT JOIN "crews" c ON c."id" = r."crewId"
+       ORDER BY r."createdAt" DESC, r."id" DESC LIMIT 100`,
     );
     return { items };
   }
