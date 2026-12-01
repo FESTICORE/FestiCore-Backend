@@ -34,6 +34,7 @@ import {
   FlagPin,
   FlagReport,
   FlagStatusEvent,
+  UserBlock,
 } from './flag.entity';
 import {
   bearerStatusView,
@@ -387,6 +388,11 @@ export class FlagsService {
         code: 'NOT_FOUND',
         message: '깃발을 찾을 수 없습니다.',
       });
+    if (userId && !bearer && (await this.isBlockedFlag(userId, id)))
+      throw new NotFoundException({
+        code: 'NOT_FOUND',
+        message: '깃발을 찾을 수 없습니다.',
+      });
     const follow = userId
       ? await this.follows.exists({ where: { flagId: id, userId } })
       : null;
@@ -432,7 +438,11 @@ export class FlagsService {
         .setLock('pessimistic_write')
         .where('flag.id = :id', { id })
         .getOne();
-      if (!locked || locked.hidden)
+      if (
+        !locked ||
+        locked.hidden ||
+        (await this.isBlockedFlag(userId, id, manager))
+      )
         throw new NotFoundException({
           code: 'NOT_FOUND',
           message: '깃발을 찾을 수 없습니다.',
@@ -467,44 +477,159 @@ export class FlagsService {
     await this.publicFlag(id);
     return this.db.transaction(async (manager) => {
       await this.lockActiveUser(manager, userId);
-      const flags = manager.getRepository(Flag);
-      const follows = manager.getRepository(FlagFollow);
-      const pins = manager.getRepository(FlagPin);
-      const flag = await flags
-        .createQueryBuilder('flag')
-        .setLock('pessimistic_write')
-        .where('flag.id = :id', { id })
-        .getOne();
-      if (!flag) throw new NotFoundException({ code: 'NOT_FOUND' });
-      const deleted = await follows.delete({ flagId: id, userId });
-      if (deleted.affected) {
-        flag.followerCount = Math.max(0, flag.followerCount - 1);
-        await flags.save(flag);
-      }
-      const pin = await pins.findOne({ where: { userId } });
-      if (pin?.flagId === id) {
-        const latest = await follows.findOne({
-          where: { userId },
-          order: { followedAt: 'DESC' },
-        });
-        pin.flagId = latest?.flagId ?? null;
-        await pins.save(pin);
-      }
-      if (deleted.affected)
-        await this.liveActivity.enqueueUser(userId, undefined, manager);
-      return {
-        flagId: id,
-        following: false,
-        followerCount: flag.followerCount,
-      };
+      return this.removeFollow(manager, id, userId);
     });
   }
 
+  /** 팔로우 삭제와 부수효과(followerCount, 대표 깃발 교체, live activity 큐). 호출자가 사용자 행을 잠근 트랜잭션 안에서 쓴다. */
+  private async removeFollow(
+    manager: EntityManager,
+    id: string,
+    userId: string,
+  ) {
+    const flags = manager.getRepository(Flag);
+    const follows = manager.getRepository(FlagFollow);
+    const pins = manager.getRepository(FlagPin);
+    const flag = await flags
+      .createQueryBuilder('flag')
+      .setLock('pessimistic_write')
+      .where('flag.id = :id', { id })
+      .getOne();
+    if (!flag) throw new NotFoundException({ code: 'NOT_FOUND' });
+    const deleted = await follows.delete({ flagId: id, userId });
+    if (deleted.affected) {
+      flag.followerCount = Math.max(0, flag.followerCount - 1);
+      await flags.save(flag);
+    }
+    const pin = await pins.findOne({ where: { userId } });
+    if (pin?.flagId === id) {
+      const latest = await follows.findOne({
+        where: { userId },
+        order: { followedAt: 'DESC' },
+      });
+      pin.flagId = latest?.flagId ?? null;
+      await pins.save(pin);
+    }
+    if (deleted.affected)
+      await this.liveActivity.enqueueUser(userId, undefined, manager);
+    return {
+      flagId: id,
+      following: false,
+      followerCount: flag.followerCount,
+    };
+  }
+
+  /** 내가 차단한 사용자가 기수(flag_bearers) 또는 소유자(flags.ownerId)인 공개 깃발 ID. 내가 기수인 깃발은 뺀다. */
+  async blockedFlagIds(
+    userId: string,
+    manager?: EntityManager,
+  ): Promise<string[]> {
+    const rows = await (manager ?? this.db).query<{ id: string }[]>(
+      `SELECT DISTINCT f."id" FROM "flags" f
+       JOIN "user_blocks" ub ON ub."userId" = $1
+       WHERE f."visibility" = 'public'
+         AND NOT EXISTS (SELECT 1 FROM "flag_bearers" me
+                         WHERE me."flagId" = f."id" AND me."userId" = $1)
+         AND (f."ownerId" = ub."blockedUserId"
+          OR EXISTS (SELECT 1 FROM "flag_bearers" fb
+                     WHERE fb."flagId" = f."id" AND fb."userId" = ub."blockedUserId"))`,
+      [userId],
+    );
+    return rows.map((row) => row.id);
+  }
+
+  private async isBlockedFlag(
+    userId: string,
+    flagId: string,
+    manager?: EntityManager,
+  ): Promise<boolean> {
+    const rows = await (manager ?? this.db).query<unknown[]>(
+      `SELECT 1 FROM "user_blocks" ub
+       WHERE ub."userId" = $1
+         AND NOT EXISTS (SELECT 1 FROM "flag_bearers" me
+                         WHERE me."flagId" = $2 AND me."userId" = $1)
+         AND (EXISTS (SELECT 1 FROM "flags" f
+                      WHERE f."id" = $2 AND f."ownerId" = ub."blockedUserId")
+           OR EXISTS (SELECT 1 FROM "flag_bearers" fb
+                      WHERE fb."flagId" = $2 AND fb."userId" = ub."blockedUserId"))
+       LIMIT 1`,
+      [userId, flagId],
+    );
+    return rows.length > 0;
+  }
+
+  /** 깃발의 모든 기수를 차단하고, 그들의 깃발에 대한 내 팔로우를 지운다. */
+  async block(id: string, userId: string) {
+    const visible = await this.publicFlag(id);
+    if (visible.hidden) throw new NotFoundException({ code: 'NOT_FOUND' });
+    await this.db.transaction(async (manager) => {
+      await this.lockActiveUser(manager, userId);
+      const flag = await manager.getRepository(Flag).findOne({ where: { id } });
+      const bearerRows = await manager
+        .getRepository(FlagBearer)
+        .find({ where: { flagId: id } });
+      const targets = new Set(bearerRows.map((row) => row.userId));
+      if (flag?.ownerId) targets.add(flag.ownerId);
+      if (targets.has(userId))
+        throw new BadRequestException({
+          code: 'CANNOT_BLOCK_SELF',
+          message: '내 깃발은 차단할 수 없습니다.',
+        });
+      // 기수가 모두 탈퇴한 깃발은 차단할 사람이 없다.
+      if (!targets.size) throw new NotFoundException({ code: 'NOT_FOUND' });
+      await manager
+        .createQueryBuilder()
+        .insert()
+        .into(UserBlock)
+        .values(
+          [...targets].map((blockedUserId) => ({ userId, blockedUserId })),
+        )
+        .orIgnore()
+        .execute();
+      const targetIds = [...targets];
+      const myFlags = new Set(
+        (
+          await manager.getRepository(FlagBearer).find({ where: { userId } })
+        ).map((row) => row.flagId),
+      );
+      const theirFlags = new Set<string>([
+        ...(
+          await manager
+            .getRepository(FlagBearer)
+            .find({ where: { userId: In(targetIds) } })
+        ).map((row) => row.flagId),
+        ...(
+          await manager
+            .getRepository(Flag)
+            .find({ where: { ownerId: In(targetIds) } })
+        ).map((row) => row.id),
+      ]);
+      for (const flagId of myFlags) theirFlags.delete(flagId);
+      const followed = await manager.getRepository(FlagFollow).find({
+        where: { userId, flagId: In([...theirFlags]) },
+      });
+      // 깃발 잠금 순서를 고정해 동시 차단 요청의 교착을 피한다.
+      for (const flagId of followed.map((row) => row.flagId).sort())
+        await this.removeFollow(manager, flagId, userId);
+      // 팔로우 없이 대표로 남은 차단 깃발이 있으면 비운다.
+      const pins = manager.getRepository(FlagPin);
+      const pin = await pins.findOne({ where: { userId } });
+      if (pin?.flagId && theirFlags.has(pin.flagId)) {
+        pin.flagId = null;
+        await pins.save(pin);
+        await this.liveActivity.enqueueUser(userId, undefined, manager);
+      }
+    });
+    return { flagId: id, blockedFlagIds: await this.blockedFlagIds(userId) };
+  }
+
   async myFollows(userId: string, festivalId?: string) {
-    const rows = await this.follows.find({
+    const all = await this.follows.find({
       where: festivalId ? { userId, festivalId } : { userId },
       order: { followedAt: 'DESC' },
     });
+    const blocked = new Set(await this.blockedFlagIds(userId));
+    const rows = all.filter((row) => !blocked.has(row.flagId));
     return {
       items: rows.map((row) => ({
         flagId: row.flagId,
@@ -527,6 +652,11 @@ export class FlagsService {
     const flagId = input.flagId;
     return this.db.transaction(async (manager) => {
       await this.lockActiveUser(manager, userId);
+      if (flagId && (await this.isBlockedFlag(userId, flagId, manager)))
+        throw new NotFoundException({
+          code: 'NOT_FOUND',
+          message: '깃발을 찾을 수 없습니다.',
+        });
       const follows = manager.getRepository(FlagFollow);
       if (flagId && !(await follows.exists({ where: { userId, flagId } })))
         throw new ConflictException({
@@ -562,6 +692,7 @@ export class FlagsService {
       where: { flagId: flag.id, userId },
     });
     if (flag.hidden && !bearer) return none;
+    if (await this.isBlockedFlag(userId, flag.id)) return none;
     return {
       pinnedFlagId: flag.id,
       flag: {

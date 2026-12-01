@@ -14,6 +14,7 @@ import {
   FlagBearerCode,
   FlagClaimAttempt,
   FlagFollow,
+  FlagIdempotency,
   FlagPin,
   FlagReport,
 } from './flag.entity';
@@ -66,6 +67,7 @@ describe('FlagsService security boundaries', () => {
   const users = { find: jest.fn() };
   const transactionalFlags = {
     findOne: jest.fn().mockResolvedValue(flag),
+    find: jest.fn().mockResolvedValue([]),
     save: jest.fn().mockImplementation((value: Flag) => Promise.resolve(value)),
     createQueryBuilder: jest.fn(() => ({
       setLock: () => ({
@@ -73,7 +75,32 @@ describe('FlagsService security boundaries', () => {
       }),
     })),
   };
-  const transactionalFollows = { exists: jest.fn().mockResolvedValue(true) };
+  const transactionalFollows = {
+    exists: jest.fn().mockResolvedValue(true),
+    find: jest.fn().mockResolvedValue([]),
+    delete: jest.fn().mockResolvedValue({ affected: 1 }),
+  };
+  const transactionalBearers = { find: jest.fn() };
+  // 차단 조회(user_blocks)는 blockedByViewer로 결과를 정한다.
+  let blockedByViewer = false;
+  const queryMock = jest.fn((sql: string) => {
+    if (!sql.includes('"user_blocks"'))
+      return Promise.resolve([{ id: 'user' }]);
+    if (sql.includes('SELECT DISTINCT'))
+      return Promise.resolve([{ id: 'flg_1' }, { id: 'flg_2' }]);
+    return Promise.resolve(blockedByViewer ? [{ '?column?': 1 }] : []);
+  });
+  const insertedBlocks: unknown[] = [];
+  const insertBuilder = {
+    insert: () => insertBuilder,
+    into: () => insertBuilder,
+    values: (rows: unknown[]) => {
+      insertedBlocks.push(...rows);
+      return insertBuilder;
+    },
+    orIgnore: () => insertBuilder,
+    execute: () => Promise.resolve(undefined),
+  };
   const transactionalPins = {
     findOne: jest.fn(),
     create: (value: unknown) => value,
@@ -85,17 +112,22 @@ describe('FlagsService security boundaries', () => {
     save: jest.fn().mockResolvedValue({ id: 'report-1' }),
   };
   const manager = {
-    query: jest.fn().mockResolvedValue([{ id: 'user' }]),
+    query: queryMock,
+    createQueryBuilder: jest.fn(() => insertBuilder),
     getRepository: jest.fn((entity: unknown) => {
       if (entity === FlagBearerCode) return codes;
       if (entity === Flag) return transactionalFlags;
       if (entity === FlagFollow) return transactionalFollows;
+      if (entity === FlagBearer) return transactionalBearers;
+      if (entity === FlagIdempotency)
+        return { findOne: jest.fn().mockResolvedValue(null) };
       if (entity === FlagPin) return transactionalPins;
       if (entity === FlagReport) return transactionalReports;
       throw new Error('Unexpected repository');
     }),
   };
   const db = {
+    query: queryMock,
     transaction: jest.fn((work: (value: typeof manager) => Promise<unknown>) =>
       work(manager),
     ),
@@ -132,6 +164,10 @@ describe('FlagsService security boundaries', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     savedCodes.length = 0;
+    blockedByViewer = false;
+    insertedBlocks.length = 0;
+    transactionalFlags.find.mockResolvedValue([]);
+    transactionalFollows.find.mockResolvedValue([]);
     flag.hidden = false;
     flag.reportCount = 0;
     transactionalPins.findOne.mockResolvedValue(null);
@@ -152,6 +188,82 @@ describe('FlagsService security boundaries', () => {
     transactionalPins.findOne.mockResolvedValue({ flagId: 'flg_1' });
     await service.pin('user', { flagId: 'flg_1' });
     expect(liveActivity.enqueueUser).not.toHaveBeenCalled();
+  });
+
+  it('차단한 사용자의 깃발은 팔로우와 대표 지정에서 404이고 팔로우 행을 만들지 않는다', async () => {
+    blockedByViewer = true;
+    await expect(
+      service.pin('user', { flagId: 'flg_1' }),
+    ).rejects.toMatchObject({ response: { code: 'NOT_FOUND' } });
+    expect(transactionalPins.save).not.toHaveBeenCalled();
+    await expect(service.follow('flg_1', 'user', 'key')).rejects.toMatchObject({
+      response: { code: 'NOT_FOUND' },
+    });
+  });
+
+  it('깃발의 모든 기수를 차단하고 차단한 사용자 깃발의 팔로우를 언팔로우와 같은 부수효과로 지운다', async () => {
+    transactionalBearers.find
+      .mockResolvedValueOnce([
+        { flagId: 'flg_1', userId: 'owner' },
+        { flagId: 'flg_1', userId: 'co' },
+      ])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ flagId: 'flg_1', userId: 'co' }]);
+    transactionalFlags.find.mockResolvedValue([
+      { id: 'flg_2', ownerId: 'owner' },
+    ]);
+    transactionalFollows.find.mockResolvedValue([{ flagId: 'flg_2' }]);
+    transactionalPins.findOne.mockResolvedValue({
+      userId: 'user',
+      flagId: null,
+    });
+    await expect(service.block('flg_1', 'user')).resolves.toEqual({
+      flagId: 'flg_1',
+      blockedFlagIds: ['flg_1', 'flg_2'],
+    });
+    expect(insertedBlocks).toEqual([
+      { userId: 'user', blockedUserId: 'owner' },
+      { userId: 'user', blockedUserId: 'co' },
+    ]);
+    expect(transactionalFollows.delete).toHaveBeenCalledWith({
+      flagId: 'flg_2',
+      userId: 'user',
+    });
+    expect(liveActivity.enqueueUser).toHaveBeenCalledWith(
+      'user',
+      undefined,
+      manager,
+    );
+  });
+
+  it('내가 기수인 깃발은 차단할 수 없다', async () => {
+    transactionalBearers.find.mockResolvedValueOnce([
+      { flagId: 'flg_1', userId: 'user' },
+    ]);
+    await expect(service.block('flg_1', 'user')).rejects.toMatchObject({
+      response: { code: 'CANNOT_BLOCK_SELF' },
+    });
+    expect(insertedBlocks).toEqual([]);
+  });
+
+  it('숨김 깃발은 차단할 수 없다', async () => {
+    flag.hidden = true;
+    await expect(service.block('flg_1', 'user')).rejects.toMatchObject({
+      response: { code: 'NOT_FOUND' },
+    });
+    expect(insertedBlocks).toEqual([]);
+  });
+
+  it('기수가 모두 탈퇴한 깃발은 차단 행 없이 404다', async () => {
+    transactionalFlags.findOne.mockResolvedValueOnce({
+      ...flag,
+      ownerId: null,
+    });
+    transactionalBearers.find.mockResolvedValueOnce([]);
+    await expect(service.block('flg_1', 'user')).rejects.toMatchObject({
+      response: { code: 'NOT_FOUND' },
+    });
+    expect(insertedBlocks).toEqual([]);
   });
 
   it('enqueues the festival when a third report hides a flag', async () => {
