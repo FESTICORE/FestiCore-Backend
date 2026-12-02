@@ -390,6 +390,11 @@ describe('SocialNotificationService', () => {
         expect(insert[1][1]).toBe(type);
         expect(insert[1][2]).toBe('fst_2026');
         expect(insert[1][7]).toBe(dedupeKey);
+        if (type === 'crew.gather') {
+          expect(JSON.parse(String(insert[1][6]))).toMatchObject({
+            userId: actorUserId,
+          });
+        }
         expect(insert[0].includes('DO UPDATE SET')).toBe(replace);
       },
     );

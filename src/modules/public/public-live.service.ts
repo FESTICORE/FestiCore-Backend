@@ -12,6 +12,8 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { createHash } from 'crypto';
 import { DataSource, IsNull, Not, Repository } from 'typeorm';
 import { Crew, CrewGather, CrewMember } from '../crews/crew.entity';
+import { blockedCrewMemberIds } from '../crews/crew-visibility';
+import { FLAG_BLOCKED_FOR_VIEWER } from '../flags/flag-block-visibility';
 import { Flag, FlagBearer, FlagFollow, FlagPin } from '../flags/flag.entity';
 import { PublicFestivalService } from './public-festival.service';
 
@@ -151,7 +153,7 @@ export class PublicLiveService {
         where: { id: membership.crewId, archivedAt: IsNull() },
       });
       if (row) {
-        const [members, gather] = await Promise.all([
+        const [members, gather, blockedIds] = await Promise.all([
           this.members.find({
             where: { crewId: row.id },
             order: { joinedAt: 'ASC' },
@@ -160,23 +162,29 @@ export class PublicLiveService {
             where: { crewId: row.id },
             order: { createdAt: 'DESC' },
           }),
+          blockedCrewMemberIds(this.dataSource, userId, row.ownerId),
         ]);
         const now = Date.now();
         crew = {
           id: row.id,
           name: row.name,
           ownerId: row.ownerId,
-          members: members.map((member) => ({
-            userId: member.userId,
-            nickname: member.nickname,
-            zoneId: member.zoneId,
-            state: member.state,
-            updatedAt: member.statusUpdatedAt
-              ? iso(member.statusUpdatedAt)
-              : null,
-          })),
+          memberCount: members.length,
+          members: members
+            .filter((member) => !blockedIds.has(member.userId))
+            .map((member) => ({
+              userId: member.userId,
+              nickname: member.nickname,
+              zoneId: member.zoneId,
+              state: member.state,
+              updatedAt: member.statusUpdatedAt
+                ? iso(member.statusUpdatedAt)
+                : null,
+            })),
           gatherRequest:
-            gather && now - gather.createdAt.getTime() < 600_000
+            gather &&
+            !blockedIds.has(gather.byUserId) &&
+            now - gather.createdAt.getTime() < 600_000
               ? {
                   zoneId: gather.zoneId,
                   byUserId: gather.byUserId,
@@ -228,17 +236,30 @@ export class PublicLiveService {
         (b.statusUpdatedAt ?? b.updatedAt).getTime() -
         (a.statusUpdatedAt ?? a.updatedAt).getTime(),
     );
-    const me = userId ? await this.me(festivalId, userId) : null;
+    const [me, blockedRows] = await Promise.all([
+      userId ? this.me(festivalId, userId) : null,
+      userId && flags.length
+        ? this.dataSource.query<{ id: string }[]>(
+            `SELECT f."id" FROM "flags" f
+             WHERE f."id" = ANY($2::varchar[]) AND ${FLAG_BLOCKED_FOR_VIEWER}`,
+            [userId, flags.map((flag) => flag.id)],
+          )
+        : Promise.resolve<{ id: string }[]>([]),
+    ]);
+    const blockedIds = new Set(blockedRows.map(({ id }) => id));
     const state = {
       festivalId,
       setOverrides: [],
-      activeFlags: flags.slice(0, 50).map((flag) => ({
-        flagId: flag.id,
-        status: flag.status,
-        zoneId: flag.zoneId,
-        activity: flag.activity,
-        updatedAt: iso(flag.statusUpdatedAt ?? flag.updatedAt),
-      })),
+      activeFlags: flags
+        .filter((flag) => !blockedIds.has(flag.id))
+        .slice(0, 50)
+        .map((flag) => ({
+          flagId: flag.id,
+          status: flag.status,
+          zoneId: flag.zoneId,
+          activity: flag.activity,
+          updatedAt: iso(flag.statusUpdatedAt ?? flag.updatedAt),
+        })),
       me,
     };
     return {

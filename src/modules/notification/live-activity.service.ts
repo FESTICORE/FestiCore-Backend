@@ -631,9 +631,14 @@ export class LiveActivityService implements OnModuleInit, OnModuleDestroy {
       [userId],
     );
     const crews = await manager.query<
-      Array<{ id: string; name: string; archivedAt: Date | null }>
+      Array<{
+        id: string;
+        name: string;
+        ownerId: string;
+        archivedAt: Date | null;
+      }>
     >(
-      `SELECT c."id", c."name", c."archivedAt" FROM "crew_members" m
+      `SELECT c."id", c."name", c."ownerId", c."archivedAt" FROM "crew_members" m
        JOIN "crews" c ON c."id" = m."crewId" AND c."festivalId" = m."festivalId"
        WHERE m."userId" = $1 AND m."festivalId" = $2`,
       [userId, festivalId],
@@ -642,26 +647,42 @@ export class LiveActivityService implements OnModuleInit, OnModuleDestroy {
     if (crews[0]) {
       const row = crews[0];
       const members = await manager.query<
-        Array<{ state: LiveActivityCrew['members'][number]['state'] }>
-      >('SELECT "state" FROM "crew_members" WHERE "crewId" = $1', [row.id]);
-      const gathers = await manager.query<
-        Array<{ zoneId: string; createdAt: Date }>
+        Array<{
+          state: LiveActivityCrew['members'][number]['state'];
+          blocked: boolean;
+        }>
       >(
-        'SELECT "zoneId", "createdAt" FROM "crew_gathers" WHERE "crewId" = $1 ORDER BY "createdAt" DESC LIMIT 1',
-        [row.id],
+        `SELECT m."state", EXISTS (
+           SELECT 1 FROM "crew_member_blocks" b
+           WHERE b."userId" = $2 AND b."blockedUserId" = m."userId" AND m."userId" <> $3
+         ) AS "blocked"
+         FROM "crew_members" m WHERE m."crewId" = $1`,
+        [row.id, userId, row.ownerId],
+      );
+      const gathers = await manager.query<
+        Array<{ zoneId: string; createdAt: Date; blocked: boolean }>
+      >(
+        `SELECT g."zoneId", g."createdAt", EXISTS (
+           SELECT 1 FROM "crew_member_blocks" b
+           WHERE b."userId" = $2 AND b."blockedUserId" = g."byUserId" AND g."byUserId" <> $3
+         ) AS "blocked"
+         FROM "crew_gathers" g WHERE g."crewId" = $1 ORDER BY g."createdAt" DESC LIMIT 1`,
+        [row.id, userId, row.ownerId],
       );
       crew = {
         id: row.id,
         festivalId,
         name: row.name,
         archived: row.archivedAt !== null,
-        members,
-        gather: gathers[0]
-          ? {
-              zoneId: gathers[0].zoneId,
-              at: gathers[0].createdAt.toISOString(),
-            }
-          : null,
+        memberCount: members.length,
+        members: members.filter((member) => !member.blocked),
+        gather:
+          gathers[0] && !gathers[0].blocked
+            ? {
+                zoneId: gathers[0].zoneId,
+                at: gathers[0].createdAt.toISOString(),
+              }
+            : null,
       };
     }
     return {

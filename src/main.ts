@@ -6,6 +6,7 @@ import type { Express, NextFunction, Request, Response } from 'express';
 import { isIP } from 'node:net';
 import helmet from 'helmet';
 import { AppModule } from './app.module';
+import { GLOBAL_PREFIX, GLOBAL_PREFIX_OPTIONS } from './config/http-prefix';
 import { PublicWebSocketAdapter } from './gateway/public-websocket.adapter';
 import { PublicFestivalUpdatesGateway } from './modules/public/public-festival-updates.gateway';
 import { setupSwagger } from './swagger';
@@ -32,7 +33,7 @@ async function bootstrap() {
     });
   }
 
-  app.setGlobalPrefix('api/v1');
+  app.setGlobalPrefix(GLOBAL_PREFIX, GLOBAL_PREFIX_OPTIONS);
   app.useWebSocketAdapter(
     new PublicWebSocketAdapter(app, app.get(PublicFestivalUpdatesGateway)),
   );
