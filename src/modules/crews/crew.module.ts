@@ -3,7 +3,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { AdminFestival } from '../admin/festival/festival.entity';
 import { User } from '../auth/entity/user.entity';
 import { CurrentTermsGuard } from '../auth/guard/current-terms.guard';
-import { CrewController } from './crew.controller';
+import { AdminCrewController, CrewController } from './crew.controller';
 import { CrewArchiveService } from './crew-archive.service';
 import {
   Crew,
@@ -28,7 +28,7 @@ import { NotificationModule } from '../notification/notification.module';
       User,
     ]),
   ],
-  controllers: [CrewController],
+  controllers: [CrewController, AdminCrewController],
   providers: [CrewService, CrewArchiveService, CurrentTermsGuard],
   exports: [CrewService],
 })

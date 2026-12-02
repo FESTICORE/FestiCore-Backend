@@ -191,12 +191,41 @@ export class FlagsController {
     return { flagIds: await this.service.blockedFlagIds(user.userId) };
   }
 
+  @Get('blocked/list')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: '차단한 깃발과 크루원 목록' })
+  @ApiResponse({
+    status: 200,
+    schema: {
+      example: {
+        flags: [{ flagId: 'flg_123', name: '호락호락' }],
+        crewMembers: [
+          { userId: '00000000-0000-4000-8000-000000000001', nickname: '하나' },
+        ],
+      },
+    },
+  })
+  blockedList(@CurrentUser() user: AuthUser) {
+    return this.service.blockedList(user.userId);
+  }
+
+  @Delete('blocked/:flagId')
+  @ApiBearerAuth()
+  @HttpCode(204)
+  @ApiOperation({
+    summary: '깃발 한 개의 차단 해제',
+    description: '기존 팔로우는 복원하지 않습니다.',
+  })
+  unblock(@Param('flagId') id: string, @CurrentUser() user: AuthUser) {
+    return this.service.unblock(id, user.userId);
+  }
+
   @Public()
   @Get(':flagId')
   @ApiOperation({
     summary: '공개 깃발 상세',
     description:
-      '익명 조회가 가능합니다. 유효한 앱 access 토큰을 보내면 isFollowing, isBearer, isPinned가 채워집니다. 유효하지 않은 토큰은 익명 조회로 처리합니다. 소유자가 기수 모드를 끈 깃발은 기수가 아닌 조회자에게 status를 현장 정보 없는 예정 상태(status=scheduled, zoneId·activity null, updatedAt은 깃발 생성 시각)로 가립니다.',
+      '익명 조회가 가능합니다. 조회자가 차단한 깃발은 404 FLAG_BLOCKED로 응답합니다. 유효한 앱 access 토큰을 보내면 isFollowing, isBearer, isPinned가 채워집니다. 유효하지 않은 토큰은 익명 조회로 처리합니다. 소유자가 기수 모드를 끈 깃발은 기수가 아닌 조회자에게 status를 현장 정보 없는 예정 상태(status=scheduled, zoneId·activity null, updatedAt은 깃발 생성 시각)로 가립니다.',
   })
   @ApiResponse({
     status: 200,
@@ -248,7 +277,11 @@ export class FlagsController {
         /* Optional authentication: invalid tokens receive the anonymous response. */
       }
     }
-    response.setHeader('Cache-Control', 'private, max-age=30');
+    response.setHeader(
+      'Cache-Control',
+      userId ? 'private, no-store' : 'private, max-age=30',
+    );
+    response.vary('Authorization');
     return this.service.detail(id, userId);
   }
 
@@ -368,7 +401,7 @@ export class FlagsController {
   @ApiOperation({
     summary: '깃발 기수 차단',
     description:
-      '깃발의 모든 기수(원래 기수와 공동 기수)를 차단합니다. 이미 차단한 사용자는 무시하는 멱등 요청입니다. 차단한 사용자의 깃발에 대한 내 팔로우는 같은 트랜잭션에서 지우고 followerCount와 대표 깃발을 맞춥니다. 차단 해제 API는 없습니다.',
+      '깃발의 모든 기수(원래 기수와 공동 기수)를 차단합니다. 이미 차단한 사용자는 무시하는 멱등 요청입니다. 차단한 사용자의 깃발에 대한 내 팔로우는 같은 트랜잭션에서 지우고 followerCount와 대표 깃발을 맞춥니다.',
   })
   @ApiResponse({
     status: 200,

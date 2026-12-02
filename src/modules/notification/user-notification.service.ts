@@ -6,6 +6,7 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import { DataSource } from 'typeorm';
+import { FLAG_BLOCKED_FOR_VIEWER } from '../flags/flag-block-visibility';
 
 export type UserNotificationType =
   | 'crew.gather'
@@ -66,6 +67,28 @@ const PURGE_BATCH = 1000;
 const FESTIVAL_ID = /^fst_[0-9a-z]{1,28}$/;
 export const NOTIFICATION_ID = /^ntf_[0-9a-f]{32}$/;
 const RETAINED = `"createdAt" > now() - (${RETENTION_DAYS} * interval '1 day')`;
+// 예전 모이기 알림에는 userId가 없어 남아 있는 모이기 기록에서 보낸 사람을 조회한다.
+const VISIBLE = `("type" <> 'flag.status' OR NOT EXISTS (
+  SELECT 1 FROM "flags" f WHERE f."id" = ("user_notifications"."subject"->>'flagId')
+    AND ${FLAG_BLOCKED_FOR_VIEWER}
+)) AND ("type" NOT IN ('crew.status', 'crew.gather', 'crew.member_joined') OR NOT EXISTS (
+  SELECT 1 FROM "crew_member_blocks" b
+  WHERE b."userId" = "user_notifications"."userId"
+    AND b."blockedUserId"::text = COALESCE(
+      "user_notifications"."subject"->>'userId',
+      (SELECT g."byUserId"::text FROM "crew_gathers" g
+       WHERE "user_notifications"."type" = 'crew.gather'
+         AND g."crewId" = ("user_notifications"."subject"->>'crewId')
+         AND g."id" = CASE
+           WHEN ("user_notifications"."subject"->>'gatherId') ~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
+           THEN ("user_notifications"."subject"->>'gatherId')::uuid
+         END)
+    )
+    AND NOT EXISTS (
+      SELECT 1 FROM "crews" c WHERE c."id" = ("user_notifications"."subject"->>'crewId')
+        AND c."ownerId" = b."blockedUserId"
+    )
+))`;
 
 function invalid(message: string): BadRequestException {
   return new BadRequestException({ code: 'VALIDATION', message });
@@ -192,7 +215,7 @@ export class UserNotificationService implements OnModuleInit, OnModuleDestroy {
          "createdAt", "readAt",
          to_char("createdAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "cursorAt"
        FROM "user_notifications"
-       WHERE "userId" = $1 AND ${RETAINED}
+       WHERE "userId" = $1 AND ${RETAINED} AND ${VISIBLE}
          AND ($2::varchar IS NULL OR "festivalId" = $2)
          AND ($3::timestamptz IS NULL OR ("createdAt", "id") < ($3::timestamptz, $4::varchar))
        ORDER BY "createdAt" DESC, "id" DESC
@@ -232,7 +255,7 @@ export class UserNotificationService implements OnModuleInit, OnModuleDestroy {
     const festivalId = festivalFilter(rawFestivalId);
     const rows = await this.db.query<Array<{ count: string }>>(
       `SELECT count(*)::text AS "count" FROM "user_notifications"
-       WHERE "userId" = $1 AND "readAt" IS NULL AND ${RETAINED}
+       WHERE "userId" = $1 AND "readAt" IS NULL AND ${RETAINED} AND ${VISIBLE}
          AND ($2::varchar IS NULL OR "festivalId" = $2)`,
       [userId, festivalId],
     );

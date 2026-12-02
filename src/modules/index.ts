@@ -15,6 +15,7 @@ import { AdminAnalyticsModule } from './admin/analytics/admin-analytics.module';
 import { RedisModule } from './redis/redis.module';
 import { LegalModule } from './legal/legal.module';
 import { NoticesModule } from './notices/notices.module';
+import { AdsConfigModule } from './ads-config/ads-config.module';
 
 /**
  * app.module imports 에 펼칠(...) 기능 모듈 목록.
@@ -25,6 +26,7 @@ export const featureModules = [
   RedisModule,
   LegalModule,
   NoticesModule,
+  AdsConfigModule,
   HealthModule,
   AuthModule,
   AdminFestivalModule,

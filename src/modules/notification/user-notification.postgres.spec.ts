@@ -45,6 +45,15 @@ describePostgres('UserNotificationService (PostgreSQL)', () => {
     await db.initialize();
     await db.query('CREATE TABLE "users" ("id" uuid PRIMARY KEY)');
     await db.query('CREATE TABLE "source_writes" ("id" int PRIMARY KEY)');
+    await db.query(`
+      CREATE TABLE "flags" ("id" varchar(32) PRIMARY KEY, "ownerId" uuid);
+      CREATE TABLE "flag_bearers" ("flagId" varchar(32), "userId" uuid);
+      CREATE TABLE "flag_block_exceptions" ("flagId" varchar(32), "userId" uuid);
+      CREATE TABLE "user_blocks" ("userId" uuid, "blockedUserId" uuid);
+      CREATE TABLE "crews" ("id" varchar(32) PRIMARY KEY, "ownerId" uuid);
+      CREATE TABLE "crew_gathers" ("id" uuid PRIMARY KEY, "crewId" varchar(32), "byUserId" uuid);
+      CREATE TABLE "crew_member_blocks" ("userId" uuid, "blockedUserId" uuid)
+    `);
     const runner = db.createQueryRunner();
     try {
       await new UserNotifications1792500095000().up(runner);
