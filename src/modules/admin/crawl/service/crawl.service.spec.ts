@@ -53,6 +53,9 @@ import {
 } from './commons-image-discovery';
 import { TOUR_API_SOURCE } from './tour-api';
 
+// 기존 예약 테스트는 자정 경계를 검증하므로 일일 수집 시각 게이트를 끈다.
+process.env.CRAWL_DAILY_HOUR_KST = '0';
+
 type PrivateCrawl = {
   onModuleInit(): void;
   onModuleDestroy(): void;
@@ -843,6 +846,21 @@ describe('CrawlService scheduled runs', () => {
     jest.useFakeTimers().setSystemTime(new Date('2026-10-20T15:00:00Z')),
   );
   afterEach(() => jest.useRealTimers());
+
+  it('waits until noon KST before the daily official-source crawl', async () => {
+    process.env.CRAWL_DAILY_HOUR_KST = '12';
+    try {
+      const { service, sourcesRepo } = harness();
+      jest.setSystemTime(new Date('2026-10-21T02:59:00Z'));
+      await service.scheduleDue();
+      expect(sourcesRepo.findBy).not.toHaveBeenCalled();
+      jest.setSystemTime(new Date('2026-10-21T03:00:00Z'));
+      await service.scheduleDue();
+      expect(sourcesRepo.findBy).toHaveBeenCalled();
+    } finally {
+      process.env.CRAWL_DAILY_HOUR_KST = '0';
+    }
+  });
 
   it('reserves one run for the current Korean calendar date', async () => {
     const { service, source, insertQb, execute } = harness();

@@ -24,6 +24,7 @@ import {
 import { AdminAuditService } from '../audit/admin-audit.service';
 import { CacheService } from '../../redis/service/cache.service';
 import { PublicFestivalService } from '../../public/public-festival.service';
+import { festivalSetId } from './festival-set-id';
 import { DiscoverySummary } from '../../public/crawl-catalog';
 import { LiveActivityService } from '../../notification/live-activity.service';
 import { PUSH_TARGET_SQL } from '../../notification/push.service';
@@ -249,6 +250,36 @@ function sourceWarnings(draft: FestivalDocument): string[] {
 function newId(): string {
   const bytes = randomBytes(8);
   return 'fst_' + [...bytes].map((b) => alphabet[b % alphabet.length]).join('');
+}
+
+/** 시각만 바뀐 공연은 같은 무대·아티스트·날짜의 기존 ID를 이어받아 저장한 일정을 지킨다. */
+export function keepSetIds(previous: unknown, next: unknown): unknown {
+  if (!Array.isArray(previous) || !Array.isArray(next)) return next;
+  const key = (set: Record<string, unknown>) =>
+    JSON.stringify([
+      set.stageId,
+      set.artist,
+      String(set.startsAt).slice(0, 10),
+    ]);
+  const group = (sets: Record<string, unknown>[]) => {
+    const map = new Map<string, Record<string, unknown>[]>();
+    for (const set of sets)
+      map.set(key(set), [...(map.get(key(set)) ?? []), set]);
+    return map;
+  };
+  const old = group(previous as Record<string, unknown>[]);
+  const fresh = group(next as Record<string, unknown>[]);
+  return (next as Record<string, unknown>[]).map((set) => {
+    const match = old.get(key(set));
+    if (
+      set.id !== undefined ||
+      match?.length !== 1 ||
+      fresh.get(key(set))!.length !== 1
+    )
+      return set;
+    const id = festivalSetId(match[0]);
+    return id === festivalSetId(set) ? set : { ...set, id };
+  });
 }
 
 function draftFor(
@@ -698,7 +729,10 @@ export class AdminFestivalService {
           !timetable.sets.length
         )
           throw new BadRequestException('완전한 검증 시간표가 필요합니다.');
-        Object.assign(document, timetable, { timetableStatus: 'verified' });
+        Object.assign(document, timetable, {
+          sets: keepSetIds(previous?.sets, timetable.sets),
+          timetableStatus: 'verified',
+        });
       } else if (!Array.isArray(document.days) || !document.days.length) {
         Object.assign(document, {
           days: [],
