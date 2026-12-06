@@ -1,5 +1,6 @@
 import { HttpException } from '@nestjs/common';
-import { AdminFestivalService } from './admin-festival.service';
+import { AdminFestivalService, keepSetIds } from './admin-festival.service';
+import { festivalSetId } from './festival-set-id';
 import { AdminFestival } from './festival.entity';
 
 describe('automatic pack publication', () => {
@@ -705,5 +706,53 @@ describe('pack update delivery queue', () => {
       before: { packVersion: 1 },
       after: { packVersion: 2, toVersion: 1 },
     });
+  });
+});
+
+describe('keepSetIds', () => {
+  const old = {
+    stageId: 'main',
+    artist: '밴드',
+    startsAt: '2026-12-18T13:00:00+09:00',
+    endsAt: '2026-12-18T14:00:00+09:00',
+  };
+  it('keeps the saved set ID when only the time changes', () => {
+    const moved = {
+      ...old,
+      startsAt: '2026-12-18T15:00:00+09:00',
+      endsAt: '2026-12-18T16:00:00+09:00',
+    };
+    expect(keepSetIds([old], [moved])).toEqual([
+      { ...moved, id: festivalSetId(old) },
+    ]);
+  });
+  it('leaves unchanged and ambiguous sets untouched', () => {
+    const twice = {
+      ...old,
+      startsAt: '2026-12-18T18:00:00+09:00',
+      endsAt: '2026-12-18T19:00:00+09:00',
+    };
+    expect(keepSetIds([old], [old])).toEqual([old]);
+    expect(
+      keepSetIds(
+        [old],
+        [
+          twice,
+          {
+            ...twice,
+            stageId: 'main',
+            startsAt: '2026-12-18T20:00:00+09:00',
+            endsAt: '2026-12-18T21:00:00+09:00',
+          },
+        ],
+      ),
+    ).toEqual([
+      twice,
+      {
+        ...twice,
+        startsAt: '2026-12-18T20:00:00+09:00',
+        endsAt: '2026-12-18T21:00:00+09:00',
+      },
+    ]);
   });
 });

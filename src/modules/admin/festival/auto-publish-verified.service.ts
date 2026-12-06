@@ -90,11 +90,6 @@ export class AutoPublishVerifiedService
   /** 실행·소스 저장까지 끝난 성공 크롤만 호출한다. 연속 성공은 한 번의 재조회로 합친다. */
   requestAfterCrawl(): void {
     if (!this.enabled()) return;
-    if (
-      this.config.get<string>('PUBLIC_URL') ===
-      'https://festicore.up.railway.app'
-    )
-      return;
     if (this.running) {
       this.pending = true;
       return;
@@ -131,14 +126,6 @@ export class AutoPublishVerifiedService
       let failed = 0;
       for (const festival of festivals) {
         if (!this.enabled()) break;
-        if (
-          this.config.get<string>('PUBLIC_URL') ===
-            'https://festicore.up.railway.app' &&
-          festival.packVersion > 0
-        ) {
-          skipped += 1;
-          continue;
-        }
         try {
           const detail = await this.publicFestivals.crawlDetail(festival.id);
           if (!detail) {

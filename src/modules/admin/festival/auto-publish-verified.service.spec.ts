@@ -265,7 +265,7 @@ describe('AutoPublishVerifiedService', () => {
     await service.tick();
     expect(publicFestivals.crawlCandidates).not.toHaveBeenCalled();
   });
-  it('publishes only unpublished production candidates when enabled', async () => {
+  it('reconciles published production festivals against their sources too', async () => {
     const { service, publicFestivals, adminFestivals } = fixture(
       detail,
       'https://festicore.up.railway.app',
@@ -276,9 +276,9 @@ describe('AutoPublishVerifiedService', () => {
       { ...festival, id: 'fst_fedcba9876543210', packVersion: 2 },
     ]);
     await service.tick();
-    expect(adminFestivals.publishCrawled).toHaveBeenCalledTimes(1);
+    expect(adminFestivals.publishCrawled).toHaveBeenCalledTimes(2);
   });
-  it('starts production reconciliation after five minutes and ignores crawl debounce', async () => {
+  it('reconciles production right after a successful daily crawl', async () => {
     jest.useFakeTimers();
     const { service, publicFestivals } = fixture(
       detail,
@@ -288,8 +288,6 @@ describe('AutoPublishVerifiedService', () => {
     service.onModuleInit();
     service.requestAfterCrawl();
     await jest.advanceTimersByTimeAsync(1_000);
-    expect(publicFestivals.crawlCandidates).not.toHaveBeenCalled();
-    await jest.advanceTimersByTimeAsync(299_000);
     expect(publicFestivals.crawlCandidates).toHaveBeenCalledTimes(1);
   });
   it('debounces sequential crawl successes and stops pending work on shutdown', async () => {

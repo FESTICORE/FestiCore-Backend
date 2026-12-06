@@ -155,6 +155,16 @@ const kstDay = (date = new Date()) =>
     month: '2-digit',
     day: '2-digit',
   }).format(date);
+const kstHour = (date = new Date()) =>
+  Number(
+    new Intl.DateTimeFormat('en-US', {
+      timeZone: 'Asia/Seoul',
+      hour: '2-digit',
+      hourCycle: 'h23',
+    }).format(date),
+  );
+/** 공식 홈페이지·예매처 일일 재수집 시각(KST). 수집 성공 뒤 자동 발행이 운영·개발에 반영한다. */
+const DEFAULT_DAILY_CRAWL_HOUR_KST = 12;
 
 function textMentionsArtist(text: string, artistName: string): boolean {
   const name = normalizeArtistName(artistName);
@@ -1225,6 +1235,11 @@ export class CrawlService implements OnModuleInit, OnModuleDestroy {
         this.logger.warn(`만료 스냅샷 정리 실패: ${snapshot.id}`);
       }
     }
+    const hour = Number(
+      this.config.get<string>('CRAWL_DAILY_HOUR_KST') ??
+        DEFAULT_DAILY_CRAWL_HOUR_KST,
+    );
+    if (kstHour() < hour) return;
     const sources = await this.sourcesRepo.findBy({
       enabled: true,
       status: In(['ok', 'broken']),
