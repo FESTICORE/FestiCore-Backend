@@ -265,6 +265,15 @@ describe('AutoPublishVerifiedService', () => {
     await service.tick();
     expect(publicFestivals.crawlCandidates).not.toHaveBeenCalled();
   });
+  it('treats the Railway production default domain as production', async () => {
+    const { service, adminFestivals } = fixture(
+      detail,
+      'https://festicore-backend-production.up.railway.app',
+      'true',
+    );
+    await service.tick();
+    expect(adminFestivals.publishCrawled).toHaveBeenCalledTimes(1);
+  });
   it('reconciles published production festivals against their sources too', async () => {
     const { service, publicFestivals, adminFestivals } = fixture(
       detail,

@@ -23,6 +23,11 @@ const POLL_MS = 5 * 60 * 1000;
 const PROD_POLL_MS = 60 * 60 * 1000;
 const DEBOUNCE_MS = 1_000;
 const DEV_URL = 'https://festicore-dev.up.railway.app';
+// 운영 Railway 서비스의 PUBLIC_URL은 기본 도메인이다. 공개 도메인도 같은 운영으로 본다.
+const PROD_URLS = new Set([
+  'https://festicore.up.railway.app',
+  'https://festicore-backend-production.up.railway.app',
+]);
 const DEV_END_TIME_INFERENCE_FLAG = 'AUTO_PUBLISH_INFER_END_TIMES';
 const DEV_END_TIME_INFERENCE_FESTIVAL_IDS = new Set([
   'fst_00e0f4f1d8065a93', // WONDERLIVET
@@ -56,16 +61,16 @@ export class AutoPublishVerifiedService
         this.config.get<string>('AUTO_PUBLISH_VERIFIED_TIMETABLE') !== 'false'
       );
     return (
-      url === 'https://festicore.up.railway.app' &&
+      PROD_URLS.has(url ?? '') &&
       this.config.get<string>('AUTO_PUBLISH_PACKS') === 'true'
     );
   }
 
   onModuleInit() {
     if (!this.enabled()) return;
-    const production =
-      this.config.get<string>('PUBLIC_URL') ===
-      'https://festicore.up.railway.app';
+    const production = PROD_URLS.has(
+      this.config.get<string>('PUBLIC_URL') ?? '',
+    );
     if (production) {
       this.startupTimer = setTimeout(() => {
         void this.tick();
