@@ -3,7 +3,7 @@
 check-git-rules.sh가 git commit / push · gh pr create / merge가 보일 때만 호출한다.
 
   1) 보호 브랜치(main, develop)에 직접 커밋 · 푸시 금지, main · develop 삭제 금지
-  2) main(운영 배포)을 대상으로 한 gh pr create · gh pr merge 금지. main 승격은 사람이 한다
+  2) main(운영 배포)을 대상으로 한 gh pr create · gh pr merge는 develop → main 승격만 허용한다
   3) 작업 브랜치 이름: <종류>/<작업명, 영문 소문자 kebab-case> (git log의 feature · feat · fix · docs 등)
   4) 커밋 제목: 한국어로 쓰고 끝에 #이슈번호 (스쿼시 머지가 붙인 " (#PR번호)"는 허용)
   5) 커밋 메시지에 Co-Authored-By 금지
@@ -35,6 +35,7 @@ COMMIT_RE = re.compile(CMD_START + r"git" + GIT_OPTS + r"\s+commit(?:\s|$)")
 PUSH_RE = re.compile(CMD_START + r"git" + GIT_OPTS + r"\s+push(?:\s|$)")
 GH_PR_RE = re.compile(CMD_START + r"gh\s+pr\s+(create|merge)(?:\s|$)")
 GH_BASE_MAIN_RE = re.compile(r"(?:--base|-B)[\s=]+['\"]?main['\"]?(?:\s|$)")
+GH_HEAD_DEVELOP_RE = re.compile(r"(?:--head|-H)[\s=]+['\"]?develop['\"]?(?:\s|$)")
 # 스테이징하면 안 되는 파일: .env(.example 제외) · 키 · 인증서 · 서비스 계정 JSON
 SECRET_RE = re.compile(r"(?:^|/)(?:\.env(?:\.(?!example$)[^/]+)?|.*\.(?:pem|p8|p12|key)|"
                        r"(?:credentials|service-account|google-services)[^/]*\.json|id_rsa[^/]*)$")
@@ -317,9 +318,9 @@ def main():
 
 
 def check_gh_pr(action, part, base):
-    """main은 운영 배포 브랜치다. main 대상 PR 생성 · 머지를 막는다."""
-    if GH_BASE_MAIN_RE.search(part):
-        fail("main(운영 배포) 대상 PR은 만들거나 머지하지 않습니다. 기능 PR은 develop으로 보냅니다.")
+    """main은 운영 배포 브랜치다. develop → main 승격 PR만 만들고 머지한다."""
+    if GH_BASE_MAIN_RE.search(part) and not GH_HEAD_DEVELOP_RE.search(part):
+        fail("main(운영 배포) 대상 PR은 develop에서만 만듭니다(--head develop). 기능 PR은 develop으로 보냅니다.")
     if action != "merge":
         return
     try:
@@ -328,16 +329,17 @@ def check_gh_pr(action, part, base):
         tokens = []
     target = next((t for t in tokens if not t.startswith("-")), None)
     try:
-        result = subprocess.run(["gh", "pr", "view", *([target] if target else []), "--json", "baseRefName",
-                                 "-q", ".baseRefName"], cwd=base if os.path.isdir(base) else None,
+        result = subprocess.run(["gh", "pr", "view", *([target] if target else []), "--json",
+                                 "baseRefName,headRefName", "-q", '.baseRefName + " " + .headRefName'], cwd=base if os.path.isdir(base) else None,
                                 capture_output=True, text=True, timeout=15, stdin=subprocess.DEVNULL)
     except (OSError, subprocess.TimeoutExpired):
         result = None
     if result is None or result.returncode != 0 or not result.stdout.strip():
         fail("머지할 PR의 대상 브랜치를 확인하지 못했습니다. main 머지는 운영 배포라 확인 없이 진행하지 않습니다. "
              "gh pr merge <번호>로 PR을 지정해 다시 실행하세요.")
-    if result.stdout.strip() == "main":
-        fail("main(운영 배포) 대상 PR은 머지하지 않습니다. 운영 승격은 사람이 직접 합니다.")
+    base_ref, _, head_ref = result.stdout.strip().partition(" ")
+    if base_ref == "main" and head_ref != "develop":
+        fail("main(운영 배포) 대상 PR은 develop → main 승격만 머지합니다.")
 
 
 def check_verified(root):

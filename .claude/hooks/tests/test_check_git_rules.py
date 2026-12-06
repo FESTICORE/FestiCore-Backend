@@ -113,6 +113,9 @@ class GitRulesHookTests(unittest.TestCase):
         self.assertBlocked(self.hook('gh pr create --base main --title "운영 반영 #396"'), "main(운영 배포)")
         self.assertBlocked(self.hook('gh pr create -B main'), "main(운영 배포)")
         self.assertBlocked(self.hook('gh pr merge 1 --squash --base main'), "main(운영 배포)")
+
+    def test_develop_promotion_allowed(self):
+        self.assertEqual(0, self.hook('gh pr create --base main --head develop --title "운영 반영"').returncode)
         # 저장소에 원격이 없어 대상 브랜치를 확인할 수 없으면 막는다
         self.assertBlocked(self.hook('gh pr merge 1 --squash'), "대상 브랜치를 확인하지 못했습니다")
         self.assertEqual(0, self.hook('gh pr create --base develop --title "하네스 #396"').returncode)

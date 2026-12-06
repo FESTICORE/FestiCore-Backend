@@ -26,7 +26,7 @@
 `git commit` · `git push` · `gh pr create` · `gh pr merge` 검사:
 
 1. `develop` · `main`에서 커밋 · 푸시 금지, 두 브랜치로 직접 푸시 · 삭제 금지.
-2. `main`은 운영 배포다. `--base main` PR 생성과 대상이 main인 PR 머지(`gh pr view`로 확인)를 막는다. 대상을 확인하지 못하면 막는다. 운영 승격은 사람이 한다.
+2. `main`은 운영 배포다. main 대상 PR은 develop → main 승격(`--base main --head develop`)만 만들고 머지한다(`gh pr view`로 대상·출발 브랜치 확인). 확인하지 못하면 막는다.
 3. 브랜치 이름: `<종류>/<영문 소문자 kebab-case>`. 종류는 git log에 실제로 쓰인 `feature` · `feat` · `fix` · `docs` · `refactor` · `test` · `chore` · `hotfix` · `release` · `sync`.
 4. 커밋 제목: 한국어, 끝에 `#이슈번호`(예: `… #396`), 스쿼시 머지의 ` (#323)` 허용.
 5. `Co-Authored-By` 금지(대소문자 무관, `--trailer` 포함).
