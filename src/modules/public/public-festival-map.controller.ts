@@ -13,6 +13,10 @@ import { ImageStorageService } from '../storage/image-storage.service';
 import { Public } from '../auth/decorator/public.decorator';
 import { SOHYANG_COMMONS_SEED } from '../admin/crawl/service/sohyang-commons-profile';
 import { PublicFestivalService } from './public-festival.service';
+import {
+  artistPlaceholderName,
+  renderArtistPlaceholder,
+} from './artist-placeholder';
 
 @ApiTags('Public Festivals')
 @Public()
@@ -70,6 +74,35 @@ export class PublicFestivalMapController {
         'X-Content-Type-Options': 'nosniff',
       })
       .send(bytes);
+  }
+
+  @Get('artist-placeholders/:key.webp')
+  @ApiOperation({
+    summary: '출연진 대체 이미지',
+    description:
+      '공식 사진이 없는 출연진의 이름 첫 글자 WebP. 경로 키는 이름의 base64url이며 얼굴을 만들지 않습니다.',
+  })
+  @ApiParam({ name: 'key', description: '출연진 이름의 base64url' })
+  @ApiResponse({
+    status: 200,
+    description: 'WebP 대체 이미지',
+    content: { 'image/webp': { schema: { type: 'string', format: 'binary' } } },
+  })
+  @ApiResponse({ status: 404, description: '형식이 올바르지 않음' })
+  async artistPlaceholder(
+    @Param('key') key: string,
+    @Res() response: Response,
+  ) {
+    const name = artistPlaceholderName(key);
+    if (!name) throw new NotFoundException('이미지를 찾을 수 없습니다.');
+    response
+      .set({
+        'Content-Type': 'image/webp',
+        'Cache-Control': 'public, max-age=604800, immutable',
+        'Cross-Origin-Resource-Policy': 'cross-origin',
+        'X-Content-Type-Options': 'nosniff',
+      })
+      .send(await renderArtistPlaceholder(name));
   }
 
   @Get(':id/maps/:imageId.webp')

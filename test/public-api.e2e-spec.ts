@@ -21,6 +21,7 @@ import {
 import { PublicFestivalController } from '../src/modules/public/public-festival.controller';
 import { discoverySummaries } from '../src/modules/public/crawl-catalog';
 import { PublicFestivalService } from '../src/modules/public/public-festival.service';
+import { PUBLIC_PACK_PROJECTION_VERSION } from '../src/modules/redis/service/cache.service';
 import { publicFestivalTestDataSource } from './public-festival-test-data-source';
 import { PublicLiveService } from '../src/modules/public/public-live.service';
 import { CacheService } from '../src/modules/redis/service/cache.service';
@@ -498,7 +499,7 @@ describe('Public festival API', () => {
       .expect(200);
     const packEtag = String(packVersion.headers.etag);
     expect(changed.headers.etag).toBe(
-      `"cdm7-chg6-${packEtag.replace(/"/g, '')}"`,
+      `"cdm${PUBLIC_PACK_PROJECTION_VERSION}-chg6-${packEtag.replace(/"/g, '')}"`,
     );
     const unchanged = await request(server)
       .get(`/api/v1/festivals/${pack.id}/pack/changes?from=6`)
@@ -525,7 +526,7 @@ describe('Public festival API', () => {
       .expect(200);
     expect(overlaidPack.headers.etag).not.toBe(packEtag);
     expect(overlaid.headers.etag).toBe(
-      `"cdm7-chg6-${String(overlaidPack.headers.etag).replace(/"/g, '')}"`,
+      `"cdm${PUBLIC_PACK_PROJECTION_VERSION}-chg6-${String(overlaidPack.headers.etag).replace(/"/g, '')}"`,
     );
 
     const latest = await request(server)
@@ -1158,7 +1159,13 @@ describe('Public festival API', () => {
       stages: [],
       sets: [],
       timetable: [],
-      artists: [{ name: 'Official Band', imageUrl: null }],
+      artists: [
+        {
+          name: 'Official Band',
+          imageUrl: `/api/v1/festivals/artist-placeholders/${Buffer.from('Official Band').toString('base64url')}.webp`,
+          imagePlaceholder: true,
+        },
+      ],
     });
     expect(JSON.stringify(document)).not.toContain('startsAt');
     expect(JSON.stringify(document)).not.toContain('endsAt');

@@ -92,7 +92,10 @@ export class AutoPublishVerifiedService
     if (this.pendingTimer) clearTimeout(this.pendingTimer);
   }
 
-  /** 실행·소스 저장까지 끝난 성공 크롤만 호출한다. 연속 성공은 한 번의 재조회로 합친다. */
+  /**
+   * 공개 내용이 바뀌었을 수 있을 때 바로 점검을 요청한다(성공 크롤, 검토 승인, 관리자 지정).
+   * 연속 요청은 한 번의 재조회로 합친다.
+   */
   requestAfterCrawl(): void {
     if (!this.enabled()) return;
     if (this.running) {

@@ -56,6 +56,13 @@
 - 기존 `status`(`upcoming`·`live`·`ended`·`discovered`)는 날짜로 계산하는 값이라 그대로 둔다. iOS(`FestivalListResponseDTO.status: String?`, 모르는 키 무시)와 Android(`FestivalDto.status: String?`, `ignoreUnknownKeys = true`)는 새 필드를 무시하므로 기존 앱이 깨지지 않는다. 연기·취소 표시는 앱이 `eventStatus`를 읽도록 바꾼 뒤 보인다.
 - 매시간 자동 발행은 이전 발행본에서 시작하므로 지정을 되돌리지 않는다.
 
+## 출연진 대체 이미지
+
+- `GET /festivals/:id`와 `GET /festivals/:id/pack` 응답의 `artists`·`sets`·`timetable`에서 공식 사진이 없는 항목(`imageUrl: null`)은 `imageUrl`에 `/api/v1/festivals/artist-placeholders/<이름 base64url>.webp`를 넣고 `imagePlaceholder: true`를 붙인다. 공식 사진이 있는 항목은 그대로다.
+- `GET /festivals/artist-placeholders/:key.webp`는 이름 첫 글자(괄호 앞 주 이름, 영문은 대문자)와 이름별 색 그라데이션의 512×512 WebP를 만든다. 실존 인물 얼굴을 생성하지 않는다. 키가 이름의 정규 base64url(1~60자)이 아니면 404, `Cache-Control: public, max-age=604800, immutable`.
+- 저장 데이터와 서비스의 공식 사진 판정은 바꾸지 않고 HTTP 응답에서만 적용한다. 공식 사진이 수집되면 다음 응답부터 그 사진을 쓴다. 배포 이미지는 한글 글꼴 `font-noto-cjk`를 설치한다.
+- 앱은 `imageUrl`을 기존처럼 기준 URL에 붙여 쓰면 된다. `imagePlaceholder`는 모르는 키로 무시된다(iOS·Android 모두 모르는 키 무시).
+
 ## 목록 출연진 이름 (`artistNames`)
 
 - `GET /api/v1/festivals`의 모든 항목에 `artistNames: string[]`를 넣는다. 앱은 받아 둔 목록으로 아티스트 이름 검색을 오프라인에서도 할 수 있다.

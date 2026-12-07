@@ -4,7 +4,11 @@ import { CrawlLineupController } from './crawl-lineup.controller';
 
 describe('CrawlLineupController input boundary', () => {
   const service = { list: jest.fn(), stage: jest.fn(), review: jest.fn() };
-  const controller = new CrawlLineupController(service as never);
+  const autoPublish = { requestAfterCrawl: jest.fn() };
+  const controller = new CrawlLineupController(
+    service as never,
+    autoPublish as never,
+  );
   const request = { admin: { id: 'admin-id' } } as never;
 
   beforeEach(() => jest.clearAllMocks());
@@ -20,8 +24,8 @@ describe('CrawlLineupController input boundary', () => {
       expect(roles(action)).toEqual(['editor']);
   });
 
-  it('rejects caller-supplied image, stage or performance time at approval', () => {
-    expect(() =>
+  it('rejects caller-supplied image, stage or performance time at approval', async () => {
+    await expect(
       controller.approve(
         '00000000-0000-4000-8000-000000000001',
         {
@@ -31,8 +35,23 @@ describe('CrawlLineupController input boundary', () => {
         },
         request,
       ),
-    ).toThrow(BadRequestException);
+    ).rejects.toThrow(BadRequestException);
     expect(service.review).not.toHaveBeenCalled();
+    expect(autoPublish.requestAfterCrawl).not.toHaveBeenCalled();
+  });
+
+  it('requests automatic pack publication right after an approval', async () => {
+    service.review.mockResolvedValue({ status: 'approved' });
+    await controller.approve(
+      '00000000-0000-4000-8000-000000000001',
+      {
+        imageHash: 'a'.repeat(64),
+        artists: [{ name: '터치드', lineIndex: 0 }],
+      },
+      request,
+    );
+    expect(service.review).toHaveBeenCalled();
+    expect(autoPublish.requestAfterCrawl).toHaveBeenCalledTimes(1);
   });
 
   it('passes only immutable evidence identifiers to staging', () => {

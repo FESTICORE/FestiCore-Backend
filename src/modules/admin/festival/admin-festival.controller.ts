@@ -22,7 +22,11 @@ import {
 } from '@nestjs/swagger';
 import { Request } from 'express';
 import { AdminRoles } from '../auth/admin-roles.decorator';
-import { AdminFestivalService } from './admin-festival.service';
+import {
+  ADMIN_DESIGNATIONS,
+  AdminFestivalService,
+} from './admin-festival.service';
+import { AutoPublishVerifiedService } from './auto-publish-verified.service';
 
 type AdminRequest = Request & { admin?: { id: string } };
 
@@ -132,7 +136,10 @@ const festivalId = {
 @ApiResponse({ status: 403, description: '필요한 관리자 역할이 없습니다.' })
 @Controller('admin/festivals')
 export class AdminFestivalController {
-  constructor(private readonly service: AdminFestivalService) {}
+  constructor(
+    private readonly service: AdminFestivalService,
+    private readonly autoPublish: AutoPublishVerifiedService,
+  ) {}
 
   @Get()
   @ApiOperation({
@@ -485,13 +492,26 @@ export class AdminFestivalController {
     status: 428,
     description: 'If-Match 헤더가 없거나 `"d{draftVersion}"` 형식이 아닙니다.',
   })
-  patch(
+  async patch(
     @Param('id') id: string,
     @Body() body: unknown,
     @Headers('if-match') ifMatch: string | undefined,
     @Req() request: AdminRequest,
   ) {
-    return this.service.patch(id, body, ifMatch, request.admin?.id ?? null);
+    const result = await this.service.patch(
+      id,
+      body,
+      ifMatch,
+      request.admin?.id ?? null,
+    );
+    // 출연 취소·개최 상태 지정은 사람이 발행하지 않아도 자동 발행이 바로 팩에 반영한다.
+    if (
+      body &&
+      typeof body === 'object' &&
+      ADMIN_DESIGNATIONS.some((key) => key in body)
+    )
+      this.autoPublish.requestAfterCrawl();
+    return result;
   }
 
   @AdminRoles('editor')
