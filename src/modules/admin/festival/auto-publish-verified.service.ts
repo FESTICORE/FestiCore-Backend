@@ -147,7 +147,20 @@ export class AutoPublishVerifiedService
           const timetable = buildDraft(detail, inferMissingEnds);
           if (typeof timetable === 'string') {
             this.logger.warn(`자동 발행 보류 ${festival.id}: ${timetable}`);
-            skipped += 1;
+            // 시간표만 보류한다. 이미 발행된 축제의 출연진 사진·예매 링크 등은 발행된 시간표를 두고 갱신한다.
+            const kept = await this.adminFestivals.publishCrawled(
+              detail,
+              null,
+              {
+                keepPublishedTimetable: true,
+              },
+            );
+            if (kept.changed) {
+              changed += 1;
+              this.logger.log(
+                `자동 발행 ${festival.id}: 팩 버전 ${kept.packVersion} (시간표 유지)`,
+              );
+            } else skipped += 1;
             continue;
           }
           const result = await this.adminFestivals.publishCrawled(
