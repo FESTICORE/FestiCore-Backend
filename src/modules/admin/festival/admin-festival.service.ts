@@ -46,8 +46,28 @@ export interface CrawledFestivalDetail {
   thumbUrl?: string | null;
   ticketLinks: { label: string; url: string }[];
   artists?: unknown[];
+  /** 검증 시간표 공연. 출연진 목록이 비어 시간표에만 있는 아티스트의 사진을 여기서 찾는다. */
+  timetable?: unknown[];
   location?: unknown;
   officialInstagramUrl?: string | null;
+}
+
+/** 시간표 공연을 아티스트별 한 항목으로 줄인다(같은 아티스트의 여러 공연은 같은 사진이다). */
+function timetableArtists(sets: unknown[] | undefined): unknown[] {
+  const seen = new Set<string>();
+  const result: unknown[] = [];
+  for (const value of sets ?? []) {
+    const set = item(value);
+    if (!set || typeof set.artist !== 'string' || seen.has(set.artist))
+      continue;
+    seen.add(set.artist);
+    result.push({
+      name: set.artist,
+      imageUrl: set.imageUrl,
+      ...(set.imageCredit ? { imageCredit: set.imageCredit } : {}),
+    });
+  }
+  return result;
 }
 
 export interface CrawledFestivalTimetable {
@@ -726,9 +746,14 @@ export class AdminFestivalService {
         else document.eventPeriod = previous.eventPeriod;
       }
       if (detail.artists !== undefined) document.artists = detail.artists;
-      const imageFor = crawledArtistImages(detail.artists);
+      const scheduledArtists = timetableArtists(detail.timetable);
+      const fromArtists = crawledArtistImages(detail.artists);
+      const fromTimetable = crawledArtistImages(scheduledArtists);
+      const imageFor = (name: unknown) =>
+        fromArtists(name) ?? fromTimetable(name);
       const collected = await collectedImages(manager, previous?.artists, [
         ...imageUrlsIn(detail.artists),
+        ...imageUrlsIn(scheduledArtists),
         ...imageUrlsIn(previous?.sets),
         ...imageUrlsIn(row?.draft.sets),
         ...imageUrlsIn(row?.draft.artists),
