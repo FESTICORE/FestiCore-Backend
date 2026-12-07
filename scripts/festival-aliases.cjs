@@ -2,11 +2,13 @@
  * 같은 행사의 중복 수집 ID를 대표 축제 ID로 연결한다.
  * - COUNTDOWN: YES24 영문·국문 수집 ID → 공식 Mint Paper 축제 ID
  * - 썸띵 뉴 뮤직 페스티벌 2026: YES24 60785 → NOL World 26015181
+ * - 히어로 락 페스티벌 인천 2026: 멜론 일반티켓 214275 → 얼리버드&일반1차 214033(공식 시간표를 한 축제에 연결)
  */
 const FESTIVAL_ALIASES = Object.freeze({
   fst_546789e480f1630f: 'fst_c39663182b10a105',
   fst_c6dacea8997cd72b: 'fst_c39663182b10a105',
   fst_1f4d52004988a8b4: 'fst_3224612795ec9b7d',
+  fst_e16965e1733d5d83: 'fst_b671aed7598b2e50',
 });
 
 /**
