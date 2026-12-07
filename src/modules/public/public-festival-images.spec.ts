@@ -151,6 +151,68 @@ describe('discovered festival artist profile images', () => {
     ]);
   });
 
+  it('공식 출처와 대조해 넣은 사진은 같은 축제의 다른 수집 사진보다 우선한다', async () => {
+    const candidate = {
+      name: '대조 사진 페스티벌',
+      venue: '공연장',
+      date: '2026.12.26',
+      url: 'https://ticket.melon.com/performance/index.htm?prodId=213766',
+      artists: [{ name: 'EMNW' }, { name: '다른 밴드' }],
+    };
+    const festivalId = discoverySummaries([{ candidate }])[0].id;
+    const row = (artistName: string, seed: string, id: string) => ({
+      festivalSourceUrl: candidate.url,
+      artistName,
+      reviewFestivalId: null,
+      artistAlias: null,
+      artistOfficialName: null,
+      seed,
+      id,
+    });
+    const query = jest.fn().mockImplementation((sql: string) => {
+      if (sql.includes('WITH candidates AS')) return [{ candidate }];
+      if (sql.includes('SELECT DISTINCT ON (source."parserConfig"'))
+        return [
+          row(
+            'EMNW',
+            'xmf-official-profile',
+            '00000000-0000-4000-8000-000000000041',
+          ),
+          row(
+            'emnw',
+            'reviewed-artist-photo-file',
+            '00000000-0000-4000-8000-000000000042',
+          ),
+          row(
+            '다른 밴드',
+            'xmf-official-profile',
+            '00000000-0000-4000-8000-000000000043',
+          ),
+        ];
+      return [];
+    });
+    const service = new PublicFestivalService(
+      { findOne: jest.fn().mockResolvedValue(null) } as never,
+      {} as never,
+      publicFestivalTestDataSource(query) as never,
+      {} as never,
+    );
+    const detail = await service.detail(festivalId);
+    expect(detail.artists).toEqual([
+      expect.objectContaining({
+        name: 'EMNW',
+        imageUrl:
+          '/api/v1/festivals/images/00000000-0000-4000-8000-000000000042.webp',
+      }),
+      // 대조한 사진이 없는 출연진은 기존 수집 사진을 그대로 쓴다.
+      expect.objectContaining({
+        name: '다른 밴드',
+        imageUrl:
+          '/api/v1/festivals/images/00000000-0000-4000-8000-000000000043.webp',
+      }),
+    ]);
+  });
+
   it('prefers an approved Commons photo over an existing profile photo', async () => {
     const candidate = {
       name: '사진 교체 페스티벌',
