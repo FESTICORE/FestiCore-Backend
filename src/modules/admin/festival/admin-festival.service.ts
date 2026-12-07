@@ -27,6 +27,7 @@ import { CacheService } from '../../redis/service/cache.service';
 import { PublicFestivalService } from '../../public/public-festival.service';
 import { festivalSetId } from './festival-set-id';
 import { generatedTimetableReason } from './generated-timetable';
+import { withoutExcludedArtists } from './artist-exclusions';
 import { DiscoverySummary } from '../../public/crawl-catalog';
 import { LiveActivityService } from '../../notification/live-activity.service';
 import { PUSH_TARGET_SQL } from '../../notification/push.service';
@@ -617,7 +618,9 @@ export class AdminFestivalService {
       });
       if (!row) throw new NotFoundException('페스티벌을 찾을 수 없습니다.');
       if (row.draftVersion !== expected) conflict(row);
-      const draft = normalizeLegacyReturnTimes(row.draft);
+      const draft = withoutExcludedArtists(
+        normalizeLegacyReturnTimes(row.draft),
+      );
       const errors = validateDraft(draft, true);
       if (errors.length)
         throw new BadRequestException({
@@ -767,6 +770,8 @@ export class AdminFestivalService {
         imageFor,
         collected,
       );
+      // 출연 취소로 지정한 아티스트는 수집 출처에 남아 있어도 발행하지 않는다.
+      Object.assign(document, withoutExcludedArtists(document));
       const errors = validateDraft(document, true);
       if (errors.length)
         throw new BadRequestException({
