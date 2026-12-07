@@ -657,7 +657,10 @@ export class PublicFestivalController {
     schema: jsonErrorSchema('FESTIVAL_NOT_FOUND'),
   })
   async officialNews(@Param('id') id: string, @Res() response: Response) {
-    const body = await this.service.officialNews(id);
+    const body = withRequestedFestivalId(
+      await this.service.officialNews(id),
+      id,
+    );
     response.setHeader('Cache-Control', 'public, max-age=60');
     this.send(response, body);
   }
@@ -741,7 +744,12 @@ export class PublicFestivalController {
       response.setHeader('Cache-Control', 'private, max-age=30');
       response.setHeader('Vary', 'Authorization');
       response.setHeader('X-Poll-After', '30');
-      this.send(response, body, envelopeEtag(etag), ifNoneMatch);
+      this.send(
+        response,
+        withRequestedFestivalId(body, id),
+        envelopeEtag(etag),
+        ifNoneMatch,
+      );
     } catch (error) {
       if (error instanceof HttpException && error.getStatus() === 429) {
         const detail = error.getResponse();
