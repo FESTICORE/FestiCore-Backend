@@ -12,6 +12,11 @@ import {
   isHiddenFestival,
 } from '../../../scripts/festival-aliases.cjs';
 import { officialAccounts } from '../../../scripts/festival-official-accounts.cjs';
+import {
+  duplicateCandidates,
+  DuplicateCandidate,
+  mergeAliasedSummaries,
+} from './festival-duplicates';
 import { DataSource, Repository } from 'typeorm';
 import { AdminFestival } from '../admin/festival/festival.entity';
 import { festivalSetId } from '../admin/festival/festival-set-id';
@@ -975,8 +980,20 @@ export class PublicFestivalService {
     return this.publishedWithEtag(id);
   }
 
+  /**
+   * 수집 카탈로그. 별칭 항목의 예매처·출처·출연진은 다른 보정을 모두 마친 뒤 대표 항목에 합친다
+   * (자동 발행이 대표 팩을 새 버전으로 낸다).
+   */
   private async discoveryCatalog(
     includePublished = false,
+  ): Promise<DiscoverySummary[]> {
+    const summaries = await this.unmergedDiscoveryCatalog(includePublished);
+    mergeAliasedSummaries(summaries);
+    return summaries;
+  }
+
+  private async unmergedDiscoveryCatalog(
+    includePublished: boolean,
   ): Promise<DiscoverySummary[]> {
     const discoveryRows = await this.dataSource.transaction(
       'REPEATABLE READ',
@@ -1831,6 +1848,11 @@ export class PublicFestivalService {
   }
 
   /** Internal reconciliation view, including festivals that already have a pack. */
+  /** 별칭으로 묶지 않은 같은 행사 후보(관리자 검토용). */
+  async duplicateFestivalCandidates(): Promise<DuplicateCandidate[]> {
+    return duplicateCandidates(await this.discoveryCatalog(true));
+  }
+
   async crawlCandidates(): Promise<DiscoverySummary[]> {
     return (await this.discoveryCatalog(true)).filter(
       (entry) => canonicalFestivalId(entry.id) === entry.id,

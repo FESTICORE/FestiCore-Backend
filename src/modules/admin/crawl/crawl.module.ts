@@ -24,6 +24,7 @@ import { Proposal } from './entity/proposal.entity';
 import { CrawlService } from './service/crawl.service';
 import { CrawlAlertService } from './service/crawl-alert.service';
 import { OfficialAnnouncementService } from './service/official-announcement.service';
+import { ReviewedTimetableImportService } from './service/reviewed-timetable-import.service';
 import { ProposalService } from './service/proposal.service';
 import { CrawlTimetableRevisionService } from './service/crawl-timetable-revision.service';
 import { PublicFestivalModule } from '../../public/public-festival.module';
@@ -59,6 +60,7 @@ import { PublicFestivalModule } from '../../public/public-festival.module';
     ProposalService,
     CrawlAlertService,
     OfficialAnnouncementService,
+    ReviewedTimetableImportService,
     ImageStorageService,
     CrawlTimetableRevisionService,
     CrawlLineupRevisionService,
