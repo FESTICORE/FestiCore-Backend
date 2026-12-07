@@ -1,0 +1,7 @@
+# format=festicore-official-artist-photos-v1
+# 출연진 공식 사진 출처. 사진을 직접 열어 해당 아티스트(구성원 수·팀명)와 대조한 행만 둔다.
+festivalSourceUrl	artistName	pageUrl	imageHint	evidence
+https://ticket.melon.com/performance/index.htm?prodId=214033	드래곤포니	https://antenna.co.kr/252	0ad67fe00d6ad.jpg	소속사 안테나 Dragon Pony 프로필 본문 단체 사진(3인), 2026-12-07 대조
+https://mintpaper.co.kr/festivals/178	Dragon Pony	https://antenna.co.kr/252	0ad67fe00d6ad.jpg	소속사 안테나 Dragon Pony 프로필 본문 단체 사진(3인), 2026-12-07 대조
+https://ticket.melon.com/performance/index.htm?prodId=214033	라쿠나	https://mpmgmusic.com/lacuna	image_1722405536275_2500.jpg	소속사 MPMG MUSIC Lacuna 페이지 대표 배경 단체 사진(4인), 2026-12-07 대조
+https://mintpaper.co.kr/festivals/178	Lacuna	https://mpmgmusic.com/lacuna	image_1722405536275_2500.jpg	소속사 MPMG MUSIC Lacuna 페이지 대표 배경 단체 사진(4인), 2026-12-07 대조
