@@ -326,6 +326,16 @@ export class AdminFestivalController {
     return this.service.importDiscovered(id, body, request.admin?.id ?? null);
   }
 
+  @Get('duplicate-candidates')
+  @ApiOperation({
+    summary: '같은 행사 중복 후보',
+    description:
+      '수집 카탈로그에서 티켓 종류 표기를 뺀 이름이 같고 기간이 겹치는데 아직 별칭으로 묶지 않은 항목입니다. confidence는 장소까지 같으면 high, 아니면 review입니다. 확인한 후보는 별칭으로 추가합니다.',
+  })
+  duplicateCandidates() {
+    return this.service.duplicateCandidates();
+  }
+
   @Get(':id/draft')
   @ApiOperation({
     summary: '축제 초안 조회',
