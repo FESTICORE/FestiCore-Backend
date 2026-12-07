@@ -11,3 +11,7 @@
 | --- | --- | --- | --- |
 | 드래곤포니 / Dragon Pony | 히어로 락 인천, COUNTDOWN | https://antenna.co.kr/252 | 소속사 안테나 본문 단체 사진(3인) |
 | 라쿠나 / Lacuna | 히어로 락 인천, COUNTDOWN | https://mpmgmusic.com/lacuna | 소속사 MPMG 대표 배경 단체 사진(4인) |
+
+## 공식 SNS에만 있는 사진 (파일 반영)
+
+서버 수집기가 읽을 수 없는 공식 인스타그램 게시물에만 사진이 있으면, 사람이 게시물을 열어 계정 이름·구성원 수를 대조한 뒤 원본 파일을 `.spec/data/artist-photos/`에 두고 `.spec/data/official-artist-photo-files.tsv`(`# format=festicore-official-artist-photo-files-v1`)에 축제 출처·출연진 이름·파일·게시물 URL·근거를 적는다. 서버는 기동할 때 `OfficialArtistPhotoFileImportService`로 파일을 검증·WebP 변환해 저장하고, 출처가 게시물 URL인 출연진 사진 소스(seed `reviewed-artist-photo-file`, `enabled=true`, `status='disabled'`)로 등록한다. 예약 수집은 이 소스를 읽지 않는다. 같은 사진은 다시 넣지 않고, 새로 넣으면 자동 발행을 요청한다.
