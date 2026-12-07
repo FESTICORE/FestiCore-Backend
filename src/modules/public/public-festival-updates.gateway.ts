@@ -15,6 +15,13 @@ import { createHash } from 'node:crypto';
 import type WebSocket from 'ws';
 import { AdminFestival } from '../admin/festival/festival.entity';
 import { PublicFestivalService } from './public-festival.service';
+import {
+  canonicalFestivalId,
+  FESTIVAL_ALIASES,
+} from '../../../scripts/festival-aliases.cjs';
+import { withPublicPlaceholders } from './artist-placeholder';
+import { withRequestedFestivalId } from './festival-alias-response';
+import { socketOrigin, withAbsoluteImageUrls } from './absolute-image-urls';
 
 const POLL_MS = 3_000;
 const HEARTBEAT_MS = 30_000;
@@ -26,6 +33,8 @@ const MAX_ACTIVE_PACKS = 32;
 
 type Connection = {
   ip: string;
+  /** 사진 전체 주소를 만들 요청 도메인. */
+  origin: string | null;
   alive: boolean;
   busy: boolean;
   requests: number[];
@@ -136,7 +145,13 @@ export class PublicFestivalUpdatesGateway
       return;
     }
     const ip = this.clientIp(request);
-    this.clients.set(client, { ip, alive: true, busy: false, requests: [] });
+    this.clients.set(client, {
+      ip,
+      origin: socketOrigin(request.headers),
+      alive: true,
+      busy: false,
+      requests: [],
+    });
     client.on('close', () => this.clients.delete(client));
     client.on('error', () => this.clients.delete(client));
     client.on('pong', () => {
@@ -214,11 +229,16 @@ export class PublicFestivalUpdatesGateway
     this.activePacks++;
     const { festivalId } = request.data;
     try {
-      const { document: pack, etag } =
+      const { document: published, etag } =
         await this.publicFestivals.publishedPack(festivalId);
+      // HTTP 팩과 같은 응답: 별칭 ID는 요청한 ID로, 사진은 대체 이미지·전체 주소로 낸다.
+      const pack = withAbsoluteImageUrls(
+        withRequestedFestivalId(withPublicPlaceholders(published), festivalId),
+        connection.origin,
+      );
       const row = await this.festivals.findOne({
         select: { id: true, publishedVersion: true, published: true },
-        where: { id: festivalId },
+        where: { id: canonicalFestivalId(festivalId) },
       });
       if (!row?.published || row.publishedVersion < 1) {
         await this.send(client, {
@@ -378,13 +398,22 @@ export class PublicFestivalUpdatesGateway
       for (const row of rows) {
         if ((this.seen.get(row.id) ?? 0) >= row.publishedVersion) continue;
         this.seen.set(row.id, row.publishedVersion);
-        const message = JSON.stringify({
-          event: 'pack.updated',
-          data: { festivalId: row.id, packVersion: row.publishedVersion },
-        });
-        for (const client of this.clients.keys()) {
-          if (client.readyState === 1)
-            void this.send(client, JSON.parse(message) as unknown);
+        // 별칭 ID로 팩을 받은 앱도 갱신하도록 별칭마다 같은 알림을 보낸다.
+        const ids = [
+          row.id,
+          ...Object.keys(FESTIVAL_ALIASES).filter(
+            (alias) => canonicalFestivalId(alias) === row.id,
+          ),
+        ];
+        for (const festivalId of ids) {
+          const message = JSON.stringify({
+            event: 'pack.updated',
+            data: { festivalId, packVersion: row.publishedVersion },
+          });
+          for (const client of this.clients.keys()) {
+            if (client.readyState === 1)
+              void this.send(client, JSON.parse(message) as unknown);
+          }
         }
       }
     } catch {
