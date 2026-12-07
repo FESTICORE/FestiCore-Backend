@@ -1634,6 +1634,7 @@ export class PublicFestivalService {
             license: string | null;
             licenseUrl: string | null;
             creditSourceUrl: string | null;
+            contentHash?: string | null;
           }[]
         >(
           `SELECT DISTINCT ON (source."parserConfig"->>'festivalSourceUrl', source."parserConfig"->>'artistName', COALESCE(review."festivalId", ''))
@@ -1646,7 +1647,8 @@ export class PublicFestivalService {
              review."filePageUrl" AS "creditSourceUrl",
              CASE WHEN ${officialGallerySourceSql}
                THEN source."parserConfig"->>'artistOfficialName'
-               ELSE NULL END AS "artistOfficialName", image.id
+               ELSE NULL END AS "artistOfficialName", image.id,
+             image."contentHash" AS "contentHash"
            FROM crawl_images image
            JOIN crawl_sources source ON source.id = image."sourceId"
            LEFT JOIN crawl_artist_image_reviews review ON
@@ -1665,6 +1667,19 @@ export class PublicFestivalService {
           [festivalSourceUrls],
         )
       : [];
+    // 같은 사진 파일을 예매 주소(티켓 종류)마다 등록하면 행이 여러 개다. 내용이 같으면 한 사진으로 본다.
+    // Commons 사진은 축제별 승인·출처 표기가 따로라 합치지 않는다.
+    const sameContentId = new Map<string, string>();
+    for (const image of profileImages) {
+      if (image.seed === 'commons-approved-profile' || !image.contentHash)
+        continue;
+      const known = sameContentId.get(image.contentHash);
+      if (!known || image.id < known)
+        sameContentId.set(image.contentHash, image.id);
+    }
+    for (const image of profileImages)
+      if (image.seed !== 'commons-approved-profile' && image.contentHash)
+        image.id = sameContentId.get(image.contentHash) ?? image.id;
     const profileImageIdsByArtist = new Map<string, Set<string>>();
     for (const image of profileImages) {
       const scope =

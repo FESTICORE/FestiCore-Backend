@@ -72,6 +72,85 @@ describe('discovered festival artist profile images', () => {
     ]);
   });
 
+  it('같은 사진 파일을 여러 예매 주소에 등록해도 한 사진으로 보고 연결한다', async () => {
+    const urls = [213887, 213888, 213889].map(
+      (id) => `https://ticket.melon.com/performance/index.htm?prodId=${id}`,
+    );
+    const rows = urls.map((url) => ({
+      candidate: {
+        name: '같은 사진 페스티벌',
+        venue: '공연장',
+        date: '2026.12.26',
+        url,
+        artists: [{ name: '가수 A' }, { name: '가수 B' }],
+      },
+    }));
+    const festivalId = discoverySummaries(rows)[0].id;
+    const profileRow = (
+      url: string,
+      name: string,
+      id: string,
+      hash: string,
+    ) => ({
+      festivalSourceUrl: url,
+      artistName: name,
+      reviewFestivalId: null,
+      artistAlias: null,
+      artistOfficialName: null,
+      seed: 'reviewed-artist-photo-file',
+      id,
+      contentHash: hash,
+    });
+    const query = jest.fn().mockImplementation((sql: string) => {
+      if (sql.includes('WITH candidates AS')) return rows;
+      if (sql.includes('SELECT DISTINCT ON (source."parserConfig"'))
+        return [
+          // 대표 주소가 아닌 두 주소에 같은 파일(가수 A), 다른 파일(가수 B)
+          profileRow(
+            urls[1],
+            '가수 A',
+            '00000000-0000-4000-8000-000000000032',
+            'same',
+          ),
+          profileRow(
+            urls[2],
+            '가수 A',
+            '00000000-0000-4000-8000-000000000031',
+            'same',
+          ),
+          profileRow(
+            urls[1],
+            '가수 B',
+            '00000000-0000-4000-8000-000000000033',
+            'b1',
+          ),
+          profileRow(
+            urls[2],
+            '가수 B',
+            '00000000-0000-4000-8000-000000000034',
+            'b2',
+          ),
+        ];
+      return [];
+    });
+    const service = new PublicFestivalService(
+      { findOne: jest.fn().mockResolvedValue(null) } as never,
+      {} as never,
+      publicFestivalTestDataSource(query) as never,
+      {} as never,
+    );
+    const detail = await service.detail(festivalId);
+    expect(detail.artists).toEqual([
+      expect.objectContaining({
+        name: '가수 A',
+        imageUrl:
+          '/api/v1/festivals/images/00000000-0000-4000-8000-000000000031.webp',
+      }),
+      // 서로 다른 사진이 겹치면 여전히 고르지 않는다.
+      expect.objectContaining({ name: '가수 B', imageUrl: null }),
+    ]);
+  });
+
   it('prefers an approved Commons photo over an existing profile photo', async () => {
     const candidate = {
       name: '사진 교체 페스티벌',
