@@ -26,6 +26,7 @@ import { CrawlAlertService } from './service/crawl-alert.service';
 import { OfficialAnnouncementService } from './service/official-announcement.service';
 import { ReviewedTimetableImportService } from './service/reviewed-timetable-import.service';
 import { OfficialArtistPhotoImportService } from './service/official-artist-photo-import.service';
+import { OfficialArtistPhotoFileImportService } from './service/official-artist-photo-file-import.service';
 import { ProposalService } from './service/proposal.service';
 import { CrawlTimetableRevisionService } from './service/crawl-timetable-revision.service';
 import { PublicFestivalModule } from '../../public/public-festival.module';
@@ -63,6 +64,7 @@ import { PublicFestivalModule } from '../../public/public-festival.module';
     OfficialAnnouncementService,
     ReviewedTimetableImportService,
     OfficialArtistPhotoImportService,
+    OfficialArtistPhotoFileImportService,
     ImageStorageService,
     CrawlTimetableRevisionService,
     CrawlLineupRevisionService,
