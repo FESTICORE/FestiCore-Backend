@@ -1,9 +1,11 @@
-# 히어로 락 페스티벌 인천 2026 공식 최종 타임테이블 판독본
-# 출처: https://x.com/HeroFestival26/status/2128717896675475642 (공식 X @HeroFestival26, 2026-12-07 확인)
-# 축제 출처: https://ticket.melon.com/performance/index.htm?prodId=214033
-# 2026-12-18 이미지: https://pbs.twimg.com/media/HYq5obOagAAK237?format=jpg&name=orig sha256=d3e821ef8ac7c8661b9cb822d83c629c655e8eabbf177b79fbe9dbaaf27f335e 공연 16건
-# 2026-12-19 이미지: https://pbs.twimg.com/media/HYq5ov8boAAQ-sv?format=jpg&name=orig sha256=17dd0e03b6ea60726892fa664143aac7acc87b7698060e94d3f85458cc8cc561 공연 16건
-# 2026-12-20 이미지: https://pbs.twimg.com/media/HYq5pKeaMAA-yZX?format=jpg&name=orig sha256=680b8b53cc5fa02e631a49696d0e1c80903d76a2b49f8fc574aed6747cec381a 공연 17건
+# format=festicore-reviewed-timetable-v1
+# title=히어로 락 페스티벌 인천 2026 공식 최종 타임테이블 판독본(이미지 카드별 대조)
+# festivalSourceUrl=https://ticket.melon.com/performance/index.htm?prodId=214033
+# sourcePageUrl=https://x.com/HeroFestival26/status/2128717896675475642
+# reviewedAt=2026-12-07
+# image=2026-12-18 https://pbs.twimg.com/media/HYq5obOagAAK237?format=jpg&name=orig d3e821ef8ac7c8661b9cb822d83c629c655e8eabbf177b79fbe9dbaaf27f335e 16
+# image=2026-12-19 https://pbs.twimg.com/media/HYq5ov8boAAQ-sv?format=jpg&name=orig 17dd0e03b6ea60726892fa664143aac7acc87b7698060e94d3f85458cc8cc561 16
+# image=2026-12-20 https://pbs.twimg.com/media/HYq5pKeaMAA-yZX?format=jpg&name=orig 680b8b53cc5fa02e631a49696d0e1c80903d76a2b49f8fc574aed6747cec381a 17
 date	stageName	start	end	artist
 2026-12-18	CONDITION x HERO STAGE	12:00	12:40	레드씨
 2026-12-18	CONDITION x HERO STAGE	13:20	14:00	심아일랜드
