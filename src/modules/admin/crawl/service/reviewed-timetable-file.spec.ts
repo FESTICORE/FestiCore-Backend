@@ -1,5 +1,6 @@
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
+import { artistNameKeys } from '../../../../common/artist-name';
 import { buildDraft } from '../../../../../scripts/publish-stage-festivals.cjs';
 import { parseReviewedTimetable } from './reviewed-timetable-file';
 
@@ -108,5 +109,24 @@ describe('reviewed timetable through automatic publication', () => {
       'MOONBEAR x HERO STAGE',
     ]);
     expect(draft.sets).toHaveLength(49);
+  });
+});
+
+describe('Hero Rock timetable names match the Melon lineup photos', () => {
+  it.each([
+    ['can’t be blue'],
+    ['Adios Audio'],
+    ['Galaxy Express (갤럭시 익스프레스)'],
+    ['서울 전자 음악단'],
+  ])('links the official card to the Melon artist %s', (melonName) => {
+    const names = parseReviewedTimetable(hero)!.days.flatMap((day) =>
+      day.sets.map((set) => set.artist),
+    );
+    const melonKeys = new Set(artistNameKeys(melonName));
+    expect(
+      names.some((name) =>
+        artistNameKeys(name).some((key) => melonKeys.has(key)),
+      ),
+    ).toBe(true);
   });
 });

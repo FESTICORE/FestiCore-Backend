@@ -26,6 +26,7 @@
 - [user-notifications.md](./user-notifications.md) — 내 알림함 목록·새 알림 개수·읽음·삭제
 - [official-instagram-news.md](./official-instagram-news.md) — 축제 공식 인스타그램 최근 게시물 수집·공개 조회·새 게시물 알림
 - [official-sns-accounts.md](./official-sns-accounts.md) — 축제 공식 SNS 계정 등록과 라인업·타임테이블·연기/취소 발표 감지
+- [official-artist-photos.md](./official-artist-photos.md) — 대조를 마친 출연진 공식 사진 출처 등록과 즉시 수집
 - [metrics.md](./metrics.md) — 앱 이벤트 수집과 관리자 지표 집계
 - [map-upload.md](./map-upload.md) — 관리자 축제 지도 업로드와 공개 WebP 제공
 - [force-status.md](./force-status.md) — 관리자 깃발 상태 강제 변경과 감사 기록
