@@ -19,6 +19,7 @@ import {
 } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { AdminRoles } from '../../auth/admin-roles.decorator';
+import { AutoPublishVerifiedService } from '../../festival/auto-publish-verified.service';
 import {
   CrawlArtistImageReviewService,
   PrepareArtistImageReviewInput,
@@ -43,7 +44,10 @@ function bodyWithKeys(raw: unknown, keys: string[]): Record<string, unknown> {
 @ApiResponse({ status: 403, description: 'owner 권한이 필요합니다.' })
 @Controller('admin/crawl/artist-image-reviews')
 export class CrawlArtistImageReviewController {
-  constructor(private readonly reviews: CrawlArtistImageReviewService) {}
+  constructor(
+    private readonly reviews: CrawlArtistImageReviewService,
+    private readonly autoPublish: AutoPublishVerifiedService,
+  ) {}
 
   @Get()
   @AdminRoles('owner')
@@ -163,7 +167,7 @@ export class CrawlArtistImageReviewController {
       },
     },
   })
-  approve(
+  async approve(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() raw: unknown,
     @Req() req: AdminRequest,
@@ -171,7 +175,14 @@ export class CrawlArtistImageReviewController {
     const body = bodyWithKeys(raw, ['originalSha256']);
     if (typeof body.originalSha256 !== 'string')
       throw new BadRequestException('원본 SHA-256이 필요합니다.');
-    return this.reviews.approve(id, body.originalSha256, req.admin!.id);
+    const approved = await this.reviews.approve(
+      id,
+      body.originalSha256,
+      req.admin!.id,
+    );
+    // 승인한 사진을 다음 점검까지 기다리지 않고 팩에 발행한다.
+    this.autoPublish.requestAfterCrawl();
+    return approved;
   }
 
   @Post(':id/revoke')

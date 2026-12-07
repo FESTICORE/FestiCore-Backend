@@ -19,6 +19,7 @@ import {
 import { IsArray, IsOptional } from 'class-validator';
 import type { Request } from 'express';
 import { AdminRoles } from '../../auth/admin-roles.decorator';
+import { AutoPublishVerifiedService } from '../../festival/auto-publish-verified.service';
 import type { CrawlTimetableSet } from '../entity/crawl-timetable-revision.entity';
 import { CrawlTimetableRevisionService } from '../service/crawl-timetable-revision.service';
 
@@ -52,7 +53,10 @@ class VerifyTimetableRevisionDto {
 @ApiResponse({ status: 403, description: '관리자 권한이 부족합니다.' })
 @Controller('admin/crawl/timetable-revisions')
 export class CrawlTimetableController {
-  constructor(private readonly revisions: CrawlTimetableRevisionService) {}
+  constructor(
+    private readonly revisions: CrawlTimetableRevisionService,
+    private readonly autoPublish: AutoPublishVerifiedService,
+  ) {}
 
   @Get()
   @AdminRoles('viewer')
@@ -73,12 +77,15 @@ export class CrawlTimetableController {
     description:
       '공식 원본 이미지와 날짜·무대·아티스트·시각을 대조한 뒤 승인합니다. 필요하면 교정한 sets 전체를 보냅니다. 승인본만 공개됩니다.',
   })
-  verify(
+  async verify(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: VerifyTimetableRevisionDto,
     @Req() req: AdminRequest,
   ) {
-    return this.revisions.verify(id, req.admin!.id, dto?.sets);
+    const verified = await this.revisions.verify(id, req.admin!.id, dto?.sets);
+    // 승인한 시간표를 다음 점검까지 기다리지 않고 팩에 발행한다.
+    this.autoPublish.requestAfterCrawl();
+    return verified;
   }
 
   @Post(':id/reject')
