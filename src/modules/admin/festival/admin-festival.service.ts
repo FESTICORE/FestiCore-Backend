@@ -349,6 +349,9 @@ function conflict(current: AdminFestival): never {
   );
 }
 
+/** 관리자 초안에서 지정해 자동 발행이 발행본으로 옮기는 필드(출연 취소·개최 상태). */
+export const ADMIN_DESIGNATIONS = ['excludedArtists', 'eventStatus'] as const;
+
 @Injectable()
 export class AdminFestivalService {
   private readonly logger = new Logger(AdminFestivalService.name);
@@ -693,6 +696,11 @@ export class AdminFestivalService {
       const generated = timetable
         ? null
         : generatedTimetableReason(previous?.sets);
+      // 관리자가 초안에 지정한 출연 취소·개최 상태는 따로 발행하지 않아도 함께 발행한다.
+      for (const key of ADMIN_DESIGNATIONS) {
+        if (row?.draft[key] !== undefined) document[key] = row.draft[key];
+        else if (row) delete document[key];
+      }
       // Date corrections cannot invalidate a retained verified timetable.
       // Adopt their new period only together with its complete replacement.
       if (

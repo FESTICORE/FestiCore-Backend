@@ -19,6 +19,7 @@ import {
 } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { AdminRoles } from '../../auth/admin-roles.decorator';
+import { AutoPublishVerifiedService } from '../../festival/auto-publish-verified.service';
 import { CrawlLineupRevisionService } from '../service/crawl-lineup-revision.service';
 
 type AdminRequest = Request & { admin?: { id: string } };
@@ -40,7 +41,10 @@ function bodyWithKeys(body: unknown, keys: string[]): Record<string, unknown> {
 @ApiResponse({ status: 403, description: '관리자 권한이 부족합니다.' })
 @Controller('admin/crawl/lineup-revisions')
 export class CrawlLineupController {
-  constructor(private readonly revisions: CrawlLineupRevisionService) {}
+  constructor(
+    private readonly revisions: CrawlLineupRevisionService,
+    private readonly autoPublish: AutoPublishVerifiedService,
+  ) {}
 
   @Get()
   @AdminRoles('viewer')
@@ -118,7 +122,7 @@ export class CrawlLineupController {
       },
     },
   })
-  approve(
+  async approve(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() raw: unknown,
     @Req() req: AdminRequest,
@@ -126,13 +130,16 @@ export class CrawlLineupController {
     const body = bodyWithKeys(raw, ['imageHash', 'artists']);
     if (typeof body.imageHash !== 'string')
       throw new BadRequestException('imageHash가 필요합니다.');
-    return this.revisions.review(
+    const approved = await this.revisions.review(
       id,
       req.admin!.id,
       body.imageHash,
       'approved',
       body.artists,
     );
+    // 승인한 출연진을 다음 점검까지 기다리지 않고 팩에 발행한다.
+    this.autoPublish.requestAfterCrawl();
+    return approved;
   }
 
   @Post(':id/reject')
