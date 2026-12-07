@@ -28,7 +28,11 @@ const keys = new Set([
   'mapImageUrl',
   'mapAspect',
   'mapStages',
+  'eventStatus',
 ]);
+
+/** 축제 개최 상태. 지정이 없으면 예정대로(`scheduled`)로 본다. */
+export const EVENT_STATUSES = ['scheduled', 'postponed', 'cancelled'];
 
 function object(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -489,6 +493,11 @@ export function validateDraft(
     errors.push('flags: flagsEnabled=false이면 비어 있어야 함');
   if (flags.some((flag) => object(flag) && flag.visibility === 'private'))
     errors.push('flags: 비공개 깃발은 팩에 포함할 수 없음');
+  if (
+    draft.eventStatus !== undefined &&
+    !EVENT_STATUSES.includes(draft.eventStatus as string)
+  )
+    errors.push('eventStatus: scheduled·postponed·cancelled 중 하나');
   return errors;
 }
 
