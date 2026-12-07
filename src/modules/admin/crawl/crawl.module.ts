@@ -5,6 +5,7 @@ import { ImageStorageService } from '../../storage/image-storage.service';
 import { AdminAuditModule } from '../audit/admin-audit.module';
 import { CrawlController } from './controller/crawl.controller';
 import { CrawlAlertController } from './controller/crawl-alert.controller';
+import { OfficialAnnouncementController } from './controller/official-announcement.controller';
 import { CrawlTimetableController } from './controller/crawl-timetable.controller';
 import { CrawlAlert } from './entity/crawl-alert.entity';
 import { ProposalController } from './controller/proposal.controller';
@@ -22,6 +23,7 @@ import { CrawlArtistImageReviewService } from './service/crawl-artist-image-revi
 import { Proposal } from './entity/proposal.entity';
 import { CrawlService } from './service/crawl.service';
 import { CrawlAlertService } from './service/crawl-alert.service';
+import { OfficialAnnouncementService } from './service/official-announcement.service';
 import { ProposalService } from './service/proposal.service';
 import { CrawlTimetableRevisionService } from './service/crawl-timetable-revision.service';
 import { PublicFestivalModule } from '../../public/public-festival.module';
@@ -47,6 +49,7 @@ import { PublicFestivalModule } from '../../public/public-festival.module';
     CrawlController,
     ProposalController,
     CrawlAlertController,
+    OfficialAnnouncementController,
     CrawlTimetableController,
     CrawlLineupController,
     CrawlArtistImageReviewController,
@@ -55,6 +58,7 @@ import { PublicFestivalModule } from '../../public/public-festival.module';
     CrawlService,
     ProposalService,
     CrawlAlertService,
+    OfficialAnnouncementService,
     ImageStorageService,
     CrawlTimetableRevisionService,
     CrawlLineupRevisionService,
