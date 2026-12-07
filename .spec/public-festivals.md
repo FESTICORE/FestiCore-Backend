@@ -50,6 +50,12 @@
 
 `test/public-api.e2e-spec.ts`에서 발행·발견 목록, 커서, 비공개 조회, 버전/팩 캐시, 압축 협상, 깃발 필터·사진 URL, 익명/로그인 라이브, 잘못된 요청 및 요청 제한을 검증한다.
 
+## 개최 상태 (`eventStatus`)
+
+- 목록 항목과 발행 축제 상세·팩에 `eventStatus`를 넣는다. 값은 `scheduled`(기본)·`postponed`(연기)·`cancelled`(취소)다. 관리자가 초안 PATCH의 `eventStatus`로 지정하고 발행하며, `null`이면 지정을 지운다. 저장값이 없거나 모르는 값이면 `scheduled`로 내린다. 발견 항목은 항상 `scheduled`다.
+- 기존 `status`(`upcoming`·`live`·`ended`·`discovered`)는 날짜로 계산하는 값이라 그대로 둔다. iOS(`FestivalListResponseDTO.status: String?`, 모르는 키 무시)와 Android(`FestivalDto.status: String?`, `ignoreUnknownKeys = true`)는 새 필드를 무시하므로 기존 앱이 깨지지 않는다. 연기·취소 표시는 앱이 `eventStatus`를 읽도록 바꾼 뒤 보인다.
+- 매시간 자동 발행은 이전 발행본에서 시작하므로 지정을 되돌리지 않는다.
+
 ## 목록 출연진 이름 (`artistNames`)
 
 - `GET /api/v1/festivals`의 모든 항목에 `artistNames: string[]`를 넣는다. 앱은 받아 둔 목록으로 아티스트 이름 검색을 오프라인에서도 할 수 있다.

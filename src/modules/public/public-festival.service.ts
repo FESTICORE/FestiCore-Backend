@@ -336,6 +336,11 @@ export function publicPackEtag(packVersion: number): string {
   return `"cdm${PUBLIC_PACK_PROJECTION_VERSION}-v${packVersion}"`;
 }
 
+/** 관리자가 지정한 연기·취소 상태. 모르는 값이나 지정이 없으면 `scheduled`다. */
+function eventStatus(value: unknown): string {
+  return value === 'postponed' || value === 'cancelled' ? value : 'scheduled';
+}
+
 function projectPack(pack: Document): Document {
   const result = fields(pack, [
     'id',
@@ -357,6 +362,7 @@ function projectPack(pack: Document): Document {
     pack.timetableStatus === 'verified'
   )
     result.timetableStatus = pack.timetableStatus;
+  result.eventStatus = eventStatus(pack.eventStatus);
   result.thumbUrl = publicImageUrl(pack.thumbUrl);
   result.ticketLinks = projectedArray(pack.ticketLinks, ['label', 'url']);
   result.days = projectedArray(pack.days, ['date', 'startsAt', 'endsAt']);
@@ -2175,6 +2181,7 @@ export class PublicFestivalService {
             null,
           ticketLinks: projectedArray(pack.ticketLinks, ['label', 'url']),
           artistNames: artistNames(projectPack(pack).artists),
+          eventStatus: eventStatus(pack.eventStatus),
           status:
             today < firstDate
               ? 'upcoming'
@@ -2297,6 +2304,7 @@ export class PublicFestivalService {
         .map((artist) => artist.name)
         .slice(0, 50),
       status: summary.status,
+      eventStatus: 'eventStatus' in summary ? summary.eventStatus : 'scheduled',
       artists: artistsById.get(summary.id) ?? [],
       ...('sourceUrl' in summary ? { sourceUrl: summary.sourceUrl } : {}),
       ...('officialInstagramUrl' in summary

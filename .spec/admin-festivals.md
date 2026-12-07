@@ -24,9 +24,13 @@
 | POST   | `/:id/rollback`          | `{ toVersion }`                                                         | 이전 팩을 새 버전으로 재발행                                      |
 | POST   | `/:id/pack/import-image` | multipart `image` (JPEG/PNG/WebP, 최대 10MB), `date` (등록된 축제 날짜) | HTTP 200 `{ draft: Set[], confidence: 0..1, unparsed: string[] }` |
 
+개최 상태: 초안 PATCH의 `eventStatus`는 `scheduled`·`postponed`·`cancelled` 중 하나이고 `null`이면 지정을 지운다. 공개 노출 규칙은 공개 축제 명세의 개최 상태를 따른다.
+
 존 지도: 초안 `zones[].area`는 지도 왼쪽 위 기준 0~1 비율 사각형이며 지도 밖으로 나갈 수 없다(w·h > 0, x+w ≤ 1, y+h ≤ 1). 영역이 있는 존이 하나라도 있으면 `mapAspect`(지도 너비/높이)가 필요하다. 초안 PATCH의 `mapStages`는 최대 8개의 `{ stageId, x, y, w }`(0~1)로 존 지도의 무대 머리글 줄 위치를 정하며, `stageId`는 초안 `stages`에 있어야 한다. 발행하면 공개 팩 `mapVersion`이 바뀐다(공개 축제 명세의 존 지도 참고).
 
 공연 `Set`의 선택 필드 `imageUrl`에는 서버가 보관한 `/api/v1/festivals/images/{imageId}.webp` 경로만 넣는다. 외부 URL은 거부한다. 발행 후 공개 상세의 `sets`와 `timetable`에 이 경로가 전달되며, 사진이 없는 공연은 `imageUrl: null`이다. `timetable`의 각 항목에는 `date`와 `stageName`도 포함된다. 공연별 공식 시작·종료 시각이 없으면 공연을 임의 생성하지 않는다.
+
+출연 취소: 초안 PATCH의 `excludedArtists`는 공식 공지로 출연이 취소된 아티스트 이름 배열(1~60자, 최대 50개)이다. `null`을 보내면 지정을 지운다. 수동 발행과 매시간 자동 발행 모두 발행본의 `artists`·`sets`에서 같은 아티스트 키(`터치드`·`터치드(TOUCHED)`, 문서 안에서 함께 쓰인 별칭 `TOUCHED` 포함)를 빼고 저장한다. 자동 발행은 이전 발행본의 지정을 유지하므로 수집 출처에 이름이 남아 있어도 다시 공개되지 않는다. 공개 응답에는 `excludedArtists`를 내보내지 않는다. 롤백은 과거 팩을 그대로 재발행하므로 지정 이전 팩으로 되돌리면 다음 발행 때 다시 적용된다.
 
 공연 `Set`의 선택 필드 `note`는 공연 상세 시트(S03)의 한 줄 메모다. 앞뒤 공백을 뺀 1~80자이고 줄바꿈·제어 문자(유니코드 줄 구분자 포함)가 없는 문자열 또는 `null`만 검증을 통과한다. 공개 상세·팩의 `sets`와 `timetable`에는 앞뒤 공백을 뺀 값이 전달되며, 메모가 없거나 형식이 다르면 `note: null`이다. 메모는 공식 출처에서 확인한 내용만 넣는다.
 
