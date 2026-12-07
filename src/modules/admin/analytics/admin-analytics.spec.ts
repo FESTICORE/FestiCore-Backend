@@ -318,6 +318,55 @@ describe('admin analytics', () => {
     expect(JSON.stringify(result)).not.toContain('secret detail');
   });
 
+  it('14일 조회처럼 2MB를 넘는 Mixpanel 원본 내보내기도 집계한다', async () => {
+    const line = JSON.stringify({
+      event: 'app_open',
+      properties: {
+        time: Date.parse('2026-10-20T03:00:00Z') / 1000,
+        distinct_id: 'user-a',
+        padding: 'x'.repeat(900),
+      },
+    });
+    global.fetch = jest.fn(() =>
+      Promise.resolve(
+        new Response(Array(3_000).fill(line).join('\n'), { status: 200 }),
+      ),
+    ) as typeof fetch;
+    const service = new AdminAnalyticsService(
+      config({
+        MIXPANEL_SERVICE_ACCOUNT_USERNAME: 'reader',
+        MIXPANEL_SERVICE_ACCOUNT_SECRET: 'secret',
+      }),
+    );
+    await expect(
+      service.mixpanel(parseAnalyticsRange('2026-10-07', '2026-10-20')),
+    ).resolves.toMatchObject({ status: 'ok', totalEvents: 3_000 });
+    const [url] = (global.fetch as jest.Mock).mock.calls[0] as [URL];
+    expect(url.searchParams.get('limit')).toBe('100000');
+  });
+
+  it('Mixpanel 원본 내보내기가 한도를 넘으면 too_large 이유를 돌려준다', async () => {
+    global.fetch = jest.fn(() =>
+      Promise.resolve(
+        new Response('{}', {
+          status: 200,
+          headers: { 'content-length': String(65_000_000) },
+        }),
+      ),
+    ) as typeof fetch;
+    const service = new AdminAnalyticsService(
+      config({
+        MIXPANEL_SERVICE_ACCOUNT_USERNAME: 'reader',
+        MIXPANEL_SERVICE_ACCOUNT_SECRET: 'secret',
+      }),
+    );
+    await expect(service.mixpanel(range())).resolves.toMatchObject({
+      status: 'error',
+      reason: 'too_large',
+      totalEvents: null,
+    });
+  });
+
   it('counts Mixpanel export in KST and shares concurrent requests', async () => {
     global.fetch = jest.fn(() =>
       Promise.resolve(

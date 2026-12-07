@@ -33,7 +33,12 @@ type SentryResult = {
 };
 type MixpanelResult = {
   status: Status;
-  reason?: 'unauthorized' | 'forbidden' | 'incomplete_export';
+  reason?:
+    | 'unauthorized'
+    | 'forbidden'
+    | 'incomplete_export'
+    | 'too_large'
+    | 'timeout';
   scope: 'shared';
   totalEvents: number | null;
   /** 기간 안 고유 distinct_id 수. 식별자 자체는 내려주지 않는다. */
@@ -45,7 +50,12 @@ type MixpanelResult = {
 };
 type FunnelResult = {
   status: Status;
-  reason?: 'unauthorized' | 'forbidden' | 'incomplete_export';
+  reason?:
+    | 'unauthorized'
+    | 'forbidden'
+    | 'incomplete_export'
+    | 'too_large'
+    | 'timeout';
   scope: 'shared';
   /** 단계 순서대로, 이전 단계를 거친 뒤 그 단계에 도달한 고유 사용자 수. */
   steps: { name: string; users: number | null }[];
@@ -90,6 +100,10 @@ export function parseFunnelSteps(value?: string): string[] {
     );
   return steps;
 }
+
+/** 31일 조회까지 원본 내보내기를 받을 수 있는 한도. */
+const MIXPANEL_EXPORT_ROWS = 100_000;
+const MIXPANEL_EXPORT_LIMITS = { maxBytes: 64_000_000, timeoutMs: 60_000 };
 
 type MixpanelEvent = {
   event: string;
@@ -474,11 +488,13 @@ export class AdminAnalyticsService {
         .toISOString()
         .slice(0, 10);
       url.searchParams.set('to_date', nextDay > todayUtc ? todayUtc : nextDay);
-      url.searchParams.set('limit', '10000');
+      url.searchParams.set('limit', String(MIXPANEL_EXPORT_ROWS));
+      // 원본 내보내기는 이벤트마다 속성을 모두 담아 기간이 길면 수 MB가 되고 응답도 느리다.
       const raw = (await fetchAnalytics(
         url,
         `Basic ${Buffer.from(`${username}:${secret}`).toString('base64')}`,
         true,
+        MIXPANEL_EXPORT_LIMITS,
       )) as string;
       const lines = raw.trim() ? raw.trim().split('\n') : [];
       if (lines.some((line) => line.trim() === 'terminated early'))
@@ -506,7 +522,7 @@ export class AdminAnalyticsService {
               : null,
         });
       }
-      return { events, truncated: lines.length >= 10000 };
+      return { events, truncated: lines.length >= MIXPANEL_EXPORT_ROWS };
     })();
     this.exports.set(key, { value: work, expires: Date.now() + 60_000 });
     work.catch(() => {
@@ -528,7 +544,9 @@ function withReason<T extends { reason?: FunnelResult['reason'] }>(
     error instanceof AnalyticsFetchError &&
     (error.kind === 'unauthorized' ||
       error.kind === 'forbidden' ||
-      error.kind === 'incomplete_export')
+      error.kind === 'incomplete_export' ||
+      error.kind === 'too_large' ||
+      error.kind === 'timeout')
   )
     result.reason = error.kind;
   return result;
