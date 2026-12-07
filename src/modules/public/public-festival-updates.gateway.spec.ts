@@ -224,6 +224,90 @@ describe('PublicFestivalUpdatesGateway', () => {
     );
   });
 
+  it('별칭 ID 요청에 HTTP 팩과 같은 요청 ID·대체 이미지·사진 전체 주소로 응답한다', async () => {
+    findOne.mockResolvedValue({
+      id: 'fst_b671aed7598b2e50',
+      publishedVersion: 2,
+      published: {},
+    });
+    publishedPack.mockResolvedValue({
+      document: {
+        id: 'fst_b671aed7598b2e50',
+        packVersion: 2,
+        thumbUrl: '/api/v1/festivals/images/hero.webp',
+        artists: [{ name: '아월' }],
+      },
+      etag: '"etag-2"',
+    });
+    const client = new Client();
+    gateway.handleConnection(
+      client as unknown as WebSocket,
+      {
+        headers: {
+          host: 'festicore.up.railway.app',
+          'x-forwarded-proto': 'https',
+        },
+        socket: { remoteAddress: '127.0.0.1' },
+      } as unknown as IncomingMessage,
+    );
+    client.emit(
+      'message',
+      Buffer.from(
+        JSON.stringify({
+          event: 'pack.get',
+          requestId: 'alias',
+          data: { festivalId: 'fst_e16965e1733d5d83' },
+        }),
+      ),
+      false,
+    );
+    await flush();
+    expect(findOne).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 'fst_b671aed7598b2e50' } }),
+    );
+    const [snapshot] = messages(client);
+    expect(snapshot.event).toBe('pack.snapshot');
+    const data = snapshot.data as {
+      festivalId: string;
+      pack: {
+        id: string;
+        thumbUrl: string;
+        artists: { imageUrl: string; imagePlaceholder: boolean }[];
+      };
+    };
+    expect(data.festivalId).toBe('fst_e16965e1733d5d83');
+    expect(data.pack.id).toBe('fst_e16965e1733d5d83');
+    expect(data.pack.thumbUrl).toBe(
+      'https://festicore.up.railway.app/api/v1/festivals/images/hero.webp',
+    );
+    expect(data.pack.artists[0].imageUrl).toMatch(
+      /^https:\/\/festicore\.up\.railway\.app\/api\/v1\/festivals\/artist-placeholders\//,
+    );
+    expect(data.pack.artists[0].imagePlaceholder).toBe(true);
+  });
+
+  it('대표 축제 팩이 바뀌면 별칭 ID로도 갱신 알림을 보낸다', async () => {
+    await gateway.onModuleInit();
+    const client = new Client();
+    gateway.handleConnection(client as unknown as WebSocket, request());
+    find.mockResolvedValue([
+      { id: 'fst_b671aed7598b2e50', publishedVersion: 3 },
+    ]);
+    await gateway.poll();
+    expect(messages(client)).toEqual(
+      expect.arrayContaining([
+        {
+          event: 'pack.updated',
+          data: { festivalId: 'fst_b671aed7598b2e50', packVersion: 3 },
+        },
+        {
+          event: 'pack.updated',
+          data: { festivalId: 'fst_e16965e1733d5d83', packVersion: 3 },
+        },
+      ]),
+    );
+  });
+
   it('delivers a changed image ETag even when packVersion is unchanged', async () => {
     publishedPack.mockResolvedValue({
       document: { packVersion: 2 },
