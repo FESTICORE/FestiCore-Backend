@@ -16,6 +16,7 @@ const keys = new Set([
   'thumbUrl',
   'ticketLinks',
   'officialInstagramUrl',
+  'excludedArtists',
   'flagsEnabled',
   'source',
   'stages',
@@ -489,6 +490,17 @@ export function validateDraft(
     errors.push('flags: flagsEnabled=false이면 비어 있어야 함');
   if (flags.some((flag) => object(flag) && flag.visibility === 'private'))
     errors.push('flags: 비공개 깃발은 팩에 포함할 수 없음');
+  const excluded = draft.excludedArtists;
+  if (
+    excluded !== undefined &&
+    (!Array.isArray(excluded) ||
+      excluded.length > 50 ||
+      excluded.some(
+        (name) =>
+          typeof name !== 'string' || !name.trim() || [...name].length > 60,
+      ))
+  )
+    errors.push('excludedArtists: 1..60자 이름 최대 50개');
   return errors;
 }
 
