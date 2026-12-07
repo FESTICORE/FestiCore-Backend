@@ -393,6 +393,29 @@ describe('recrawled artist images', () => {
     `/api/v1/festivals/images/00000000-0000-4000-8000-00000000000${n}.webp`;
   const withImages = (sets: unknown[]) => ({ ...timetable, sets });
 
+  it('출연진 목록이 비어 시간표에만 있는 아티스트도 시간표 공연 사진으로 갱신한다', async () => {
+    const f = fixture();
+    await f.service.publishCrawled({ ...detail, artists: [] }, timetable);
+    expect(f.row().published!.sets).toEqual([timetable.sets[0]]);
+    await expect(
+      f.service.publishCrawled(
+        {
+          ...detail,
+          artists: [],
+          timetable: [
+            { artist: 'Artist', imageUrl: image(3) },
+            { artist: 'Artist', imageUrl: image(3) },
+          ],
+        },
+        null,
+        { keepPublishedTimetable: true },
+      ),
+    ).resolves.toEqual({ packVersion: 2, changed: true });
+    expect(f.row().published!.sets).toEqual([
+      { ...timetable.sets[0], imageUrl: image(3) },
+    ]);
+  });
+
   it('moves retained sets and the admin draft to the newest crawled artist image', async () => {
     const f = fixture();
     await f.service.publishCrawled(
