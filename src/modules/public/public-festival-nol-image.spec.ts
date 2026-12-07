@@ -554,6 +554,8 @@ describe('NOL festival poster', () => {
       ])
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce([])
+      // 수집 목록에 없는 COUNTDOWN 별칭 항목의 발행본 조회
+      .mockResolvedValueOnce([])
       .mockResolvedValueOnce([{ originUrl: cover, id: 'official-cover' }])
       .mockResolvedValueOnce([]);
     const builder = {
