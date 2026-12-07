@@ -87,7 +87,10 @@ describe('AutoPublishVerifiedService', () => {
     async (_label, value) => {
       const { service, adminFestivals } = fixture(value);
       await service.tick();
-      expect(adminFestivals.publishCrawled).not.toHaveBeenCalled();
+      // 보류된 새 시간표는 발행하지 않고, 이미 발행된 시간표를 둔 채 나머지 정보만 갱신한다.
+      expect(adminFestivals.publishCrawled.mock.calls).toEqual([
+        [expect.anything(), null, { keepPublishedTimetable: true }],
+      ]);
     },
   );
   it('infers missing ends only for the opted-in development festival IDs', async () => {
@@ -148,7 +151,10 @@ describe('AutoPublishVerifiedService', () => {
 
       await service.tick();
 
-      expect(adminFestivals.publishCrawled).not.toHaveBeenCalled();
+      // 보류된 새 시간표는 발행하지 않고, 이미 발행된 시간표를 둔 채 나머지 정보만 갱신한다.
+      expect(adminFestivals.publishCrawled.mock.calls).toEqual([
+        [expect.anything(), null, { keepPublishedTimetable: true }],
+      ]);
     },
   );
   it.each([
@@ -182,7 +188,10 @@ describe('AutoPublishVerifiedService', () => {
 
     await service.tick();
 
-    expect(adminFestivals.publishCrawled).not.toHaveBeenCalled();
+    // 보류된 새 시간표는 발행하지 않고, 이미 발행된 시간표를 둔 채 나머지 정보만 갱신한다.
+    expect(adminFestivals.publishCrawled.mock.calls).toEqual([
+      [expect.anything(), null, { keepPublishedTimetable: true }],
+    ]);
   });
   it('never infers missing ends in production even when both flags are true', async () => {
     const target = { ...festival, id: 'fst_00e0f4f1d8065a93' };
@@ -200,7 +209,10 @@ describe('AutoPublishVerifiedService', () => {
 
     await service.tick();
 
-    expect(adminFestivals.publishCrawled).not.toHaveBeenCalled();
+    // 보류된 새 시간표는 발행하지 않고, 이미 발행된 시간표를 둔 채 나머지 정보만 갱신한다.
+    expect(adminFestivals.publishCrawled.mock.calls).toEqual([
+      [expect.anything(), null, { keepPublishedTimetable: true }],
+    ]);
   });
   it('does not reject every stable ID just because names match', async () => {
     const { service, publicFestivals, adminFestivals } = fixture();

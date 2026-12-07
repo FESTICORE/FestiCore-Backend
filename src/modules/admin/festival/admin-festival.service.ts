@@ -46,8 +46,28 @@ export interface CrawledFestivalDetail {
   thumbUrl?: string | null;
   ticketLinks: { label: string; url: string }[];
   artists?: unknown[];
+  /** 검증 시간표 공연. 출연진 목록이 비어 시간표에만 있는 아티스트의 사진을 여기서 찾는다. */
+  timetable?: unknown[];
   location?: unknown;
   officialInstagramUrl?: string | null;
+}
+
+/** 시간표 공연을 아티스트별 한 항목으로 줄인다(같은 아티스트의 여러 공연은 같은 사진이다). */
+function timetableArtists(sets: unknown[] | undefined): unknown[] {
+  const seen = new Set<string>();
+  const result: unknown[] = [];
+  for (const value of sets ?? []) {
+    const set = item(value);
+    if (!set || typeof set.artist !== 'string' || seen.has(set.artist))
+      continue;
+    seen.add(set.artist);
+    result.push({
+      name: set.artist,
+      imageUrl: set.imageUrl,
+      ...(set.imageCredit ? { imageCredit: set.imageCredit } : {}),
+    });
+  }
+  return result;
 }
 
 export interface CrawledFestivalTimetable {
@@ -642,9 +662,14 @@ export class AdminFestivalService {
     return result;
   }
 
+  /**
+   * `keepPublishedTimetable`: 새 시간표 초안이 검증에서 보류된 축제다. 이미 발행된 축제만
+   * 발행된 시간표를 그대로 두고 출연진 사진·예매 링크 같은 나머지 정보만 갱신한다.
+   */
   async publishCrawled(
     detail: CrawledFestivalDetail,
     timetable: CrawledFestivalTimetable | null,
+    options: { keepPublishedTimetable?: boolean } = {},
   ): Promise<{ packVersion: number; changed: boolean }> {
     if (!/^fst_[0-9a-f]{16}$/.test(detail.id))
       throw new BadRequestException('수집된 축제 ID가 올바르지 않습니다.');
@@ -677,6 +702,8 @@ export class AdminFestivalService {
       if (row && !row.published)
         return { id, packVersion: row.publishedVersion, changed: false };
       const previous = row?.published;
+      if (options.keepPublishedTimetable && !previous)
+        return { id, packVersion: row?.publishedVersion ?? 0, changed: false };
       const previousSource = previous?.source as
         { verifiedAt?: string } | undefined;
       const source = {
@@ -698,9 +725,10 @@ export class AdminFestivalService {
         source,
       });
       // 공식 원본 없이 만든 시간표는 새 검증 시간표가 없을 때도 유지하지 않는다.
-      const generated = timetable
-        ? null
-        : generatedTimetableReason(previous?.sets);
+      const generated =
+        timetable || options.keepPublishedTimetable
+          ? null
+          : generatedTimetableReason(previous?.sets);
       // 관리자가 초안에 지정한 출연 취소·개최 상태는 따로 발행하지 않아도 함께 발행한다.
       for (const key of ADMIN_DESIGNATIONS) {
         if (row?.draft[key] !== undefined) document[key] = row.draft[key];
@@ -718,9 +746,14 @@ export class AdminFestivalService {
         else document.eventPeriod = previous.eventPeriod;
       }
       if (detail.artists !== undefined) document.artists = detail.artists;
-      const imageFor = crawledArtistImages(detail.artists);
+      const scheduledArtists = timetableArtists(detail.timetable);
+      const fromArtists = crawledArtistImages(detail.artists);
+      const fromTimetable = crawledArtistImages(scheduledArtists);
+      const imageFor = (name: unknown) =>
+        fromArtists(name) ?? fromTimetable(name);
       const collected = await collectedImages(manager, previous?.artists, [
         ...imageUrlsIn(detail.artists),
+        ...imageUrlsIn(scheduledArtists),
         ...imageUrlsIn(previous?.sets),
         ...imageUrlsIn(row?.draft.sets),
         ...imageUrlsIn(row?.draft.artists),

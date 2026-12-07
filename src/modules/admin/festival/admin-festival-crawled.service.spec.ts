@@ -156,6 +156,33 @@ describe('atomic crawled publication', () => {
     expect(f.invalidatePack).toHaveBeenCalledWith(detail.id);
   });
 
+  it('시간표가 보류된 축제는 발행된 적이 없으면 새로 발행하지 않는다', async () => {
+    const f = fixture();
+    await expect(
+      f.service.publishCrawled(detail, null, { keepPublishedTimetable: true }),
+    ).resolves.toEqual({ packVersion: 0, changed: false });
+    expect(f.versions()).toHaveLength(0);
+    expect(f.invalidatePack).not.toHaveBeenCalled();
+  });
+
+  it('시간표가 보류돼도 발행된 시간표는 그대로 두고 출연진 등 나머지 정보만 다시 발행한다', async () => {
+    const f = fixture();
+    await f.service.publishCrawled(detail, timetable);
+    const publishedSets = structuredClone(f.row().published!.sets);
+    await expect(
+      f.service.publishCrawled(
+        { ...detail, artists: ['Artist', 'New Artist'] },
+        null,
+        { keepPublishedTimetable: true },
+      ),
+    ).resolves.toEqual({ packVersion: 2, changed: true });
+    expect(f.row().published).toMatchObject({
+      artists: ['Artist', 'New Artist'],
+      sets: publishedSets,
+      timetableStatus: 'verified',
+    });
+  });
+
   it('does not create versions or notifications when content is unchanged, even after time advances', async () => {
     jest.useFakeTimers().setSystemTime(new Date('2026-11-01T00:00:00Z'));
     try {
@@ -365,6 +392,29 @@ describe('recrawled artist images', () => {
   const image = (n: number) =>
     `/api/v1/festivals/images/00000000-0000-4000-8000-00000000000${n}.webp`;
   const withImages = (sets: unknown[]) => ({ ...timetable, sets });
+
+  it('출연진 목록이 비어 시간표에만 있는 아티스트도 시간표 공연 사진으로 갱신한다', async () => {
+    const f = fixture();
+    await f.service.publishCrawled({ ...detail, artists: [] }, timetable);
+    expect(f.row().published!.sets).toEqual([timetable.sets[0]]);
+    await expect(
+      f.service.publishCrawled(
+        {
+          ...detail,
+          artists: [],
+          timetable: [
+            { artist: 'Artist', imageUrl: image(3) },
+            { artist: 'Artist', imageUrl: image(3) },
+          ],
+        },
+        null,
+        { keepPublishedTimetable: true },
+      ),
+    ).resolves.toEqual({ packVersion: 2, changed: true });
+    expect(f.row().published!.sets).toEqual([
+      { ...timetable.sets[0], imageUrl: image(3) },
+    ]);
+  });
 
   it('moves retained sets and the admin draft to the newest crawled artist image', async () => {
     const f = fixture();
