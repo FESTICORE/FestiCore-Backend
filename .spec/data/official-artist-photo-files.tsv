@@ -1,0 +1,8 @@
+# format=festicore-official-artist-photo-files-v1
+# 공식 인스타그램 게시물에만 있는 출연진 사진. 게시물을 직접 열어 계정 이름·구성원 수와 대조한 행만 둔다.
+festivalSourceUrl	artistName	file	officialSourceUrl	evidence
+https://ticket.melon.com/performance/index.htm?prodId=214033	아월	ourr.jpg	https://www.instagram.com/p/DeEZSZsEzyI/	공식 계정 @ourr_official 게시물(2026-10-04), 3인 멤버 사진
+https://ticket.melon.com/performance/index.htm?prodId=214033	레이지본	lazybone.jpg	https://www.instagram.com/p/DgJw1J0n2H1/	공식 계정 @lazybone.official 게시물(2026-11-24), 보컬 공연 사진
+https://ticket.melon.com/performance/index.htm?prodId=214033	더베인	the-vane.jpg	https://www.instagram.com/p/DaSOKFOpzEs/	공식 계정 @thevane_official 게시물(2026-07-02), 밴드 단체 사진
+https://ticket.melon.com/performance/index.htm?prodId=214033	루아멜	luamel.jpg	https://www.instagram.com/p/DejRKppmKP4/	공식 계정 @luamel_official 게시물(2026-10-16), 4인 무대 단체 사진
+https://ticket.melon.com/performance/index.htm?prodId=214033	레드씨	red-c.jpg	https://www.instagram.com/p/DewHtWhmriY/	공식 계정 @redcofficial(Red C 레드씨) 게시물(2026-10-21), 2인 프로필 사진
