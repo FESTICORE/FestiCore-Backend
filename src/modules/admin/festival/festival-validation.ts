@@ -228,6 +228,11 @@ export function validateDraft(
     draft.timetableStatus !== 'verified'
   )
     errors.push('timetableStatus: unpublished 또는 verified 필요');
+  if (
+    draft.eventStatus !== undefined &&
+    !EVENT_STATUSES.includes(draft.eventStatus as string)
+  )
+    errors.push('eventStatus: scheduled·postponed·cancelled 중 하나');
   if (draft.timetableStatus === 'unpublished' && !metadataOnly)
     errors.push(
       'timetableStatus: 미공개 일정은 유효한 eventPeriod와 빈 days/stages/sets 필요',
@@ -493,11 +498,6 @@ export function validateDraft(
     errors.push('flags: flagsEnabled=false이면 비어 있어야 함');
   if (flags.some((flag) => object(flag) && flag.visibility === 'private'))
     errors.push('flags: 비공개 깃발은 팩에 포함할 수 없음');
-  if (
-    draft.eventStatus !== undefined &&
-    !EVENT_STATUSES.includes(draft.eventStatus as string)
-  )
-    errors.push('eventStatus: scheduled·postponed·cancelled 중 하나');
   return errors;
 }
 
