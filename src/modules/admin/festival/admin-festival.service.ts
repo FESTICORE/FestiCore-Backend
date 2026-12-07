@@ -712,7 +712,8 @@ export class AdminFestivalService {
         ...imageUrlsIn(row?.draft.sets),
         ...imageUrlsIn(row?.draft.artists),
       ]);
-      if (detail.officialInstagramUrl !== undefined)
+      // 수집값이 비어 있으면 관리자가 지정한 공식 계정을 지우지 않는다.
+      if (detail.officialInstagramUrl)
         document.officialInstagramUrl = detail.officialInstagramUrl;
       if (detail.location !== undefined) {
         const directions = document.directions as Record<string, unknown>;
