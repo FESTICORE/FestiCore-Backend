@@ -1158,7 +1158,13 @@ describe('Public festival API', () => {
       stages: [],
       sets: [],
       timetable: [],
-      artists: [{ name: 'Official Band', imageUrl: null }],
+      artists: [
+        {
+          name: 'Official Band',
+          imageUrl: `/api/v1/festivals/artist-placeholders/${Buffer.from('Official Band').toString('base64url')}.webp`,
+          imagePlaceholder: true,
+        },
+      ],
     });
     expect(JSON.stringify(document)).not.toContain('startsAt');
     expect(JSON.stringify(document)).not.toContain('endsAt');
