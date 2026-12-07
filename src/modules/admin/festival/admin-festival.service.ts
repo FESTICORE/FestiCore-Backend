@@ -368,6 +368,11 @@ export class AdminFestivalService {
     private readonly liveActivity: LiveActivityService,
   ) {}
 
+  /** 별칭으로 묶지 않은 같은 행사 후보. 확인하면 scripts/festival-aliases.cjs에 별칭을 추가한다. */
+  duplicateCandidates() {
+    return this.publicFestivals.duplicateFestivalCandidates();
+  }
+
   async list() {
     const rows = await this.festivals.find({ order: { createdAt: 'DESC' } });
     const table = await this.dataSource.query<{ present: string | null }[]>(

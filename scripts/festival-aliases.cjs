@@ -3,12 +3,20 @@
  * - COUNTDOWN: YES24 영문·국문 수집 ID → 공식 Mint Paper 축제 ID
  * - 썸띵 뉴 뮤직 페스티벌 2026: YES24 60785 → NOL World 26015181
  * - 히어로 락 페스티벌 인천 2026: 멜론 일반티켓 214275 → 얼리버드&일반1차 214033(공식 시간표를 한 축제에 연결)
+ * - COUNTDOWN FANTASY 2026-2027 Priority Entry(NOL World 26017204) → 공식 Mint Paper 축제 ID
+ * - Anime X Game Festival 2026: 1일권(금·토·일)·RED STAGE 1(토·일) → 3일권(멜론 213887)
  */
 const FESTIVAL_ALIASES = Object.freeze({
   fst_546789e480f1630f: 'fst_c39663182b10a105',
   fst_c6dacea8997cd72b: 'fst_c39663182b10a105',
   fst_1f4d52004988a8b4: 'fst_3224612795ec9b7d',
   fst_e16965e1733d5d83: 'fst_b671aed7598b2e50',
+  fst_002284237843c306: 'fst_c39663182b10a105',
+  fst_7c88336ea871e178: 'fst_f8e8c61ca1d8cd59',
+  fst_ca9e075f2635e3a9: 'fst_f8e8c61ca1d8cd59',
+  fst_81702701798bc722: 'fst_f8e8c61ca1d8cd59',
+  fst_c5fc9e744a380fed: 'fst_f8e8c61ca1d8cd59',
+  fst_e627863a3ee2c3ec: 'fst_f8e8c61ca1d8cd59',
 });
 
 /**
