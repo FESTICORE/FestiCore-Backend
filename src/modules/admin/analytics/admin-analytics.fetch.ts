@@ -10,7 +10,9 @@ export class AnalyticsFetchError extends Error {
       | 'empty_issues'
       | 'unauthorized'
       | 'forbidden'
-      | 'incomplete_export',
+      | 'incomplete_export'
+      | 'too_large'
+      | 'timeout',
   ) {
     super(kind);
   }
@@ -66,15 +68,24 @@ async function sentryNotFoundKind(
   return null;
 }
 
+/** 원본 응답 한도. Mixpanel 원본 내보내기처럼 기간에 비례해 커지는 응답은 호출부가 넓힌다. */
+export type AnalyticsFetchLimits = { maxBytes: number; timeoutMs: number };
+const DEFAULT_LIMITS: AnalyticsFetchLimits = {
+  maxBytes: MAX_BYTES,
+  timeoutMs: 8_000,
+};
+
 export async function fetchAnalytics(
   url: URL,
   authorization: string,
   raw = false,
+  limits: AnalyticsFetchLimits = DEFAULT_LIMITS,
 ): Promise<unknown> {
+  const { maxBytes, timeoutMs } = limits;
   try {
     const response = await fetch(url, {
       headers: { Authorization: authorization, Accept: 'application/json' },
-      signal: AbortSignal.timeout(8_000),
+      signal: AbortSignal.timeout(timeoutMs),
       redirect: 'error',
     });
     if (response.status === 429) throw new AnalyticsFetchError('rate_limited');
@@ -85,8 +96,8 @@ export async function fetchAnalytics(
       if (kind) throw new AnalyticsFetchError(kind);
     }
     if (!response.ok) throw new AnalyticsFetchError('error');
-    if (Number(response.headers.get('content-length')) > MAX_BYTES)
-      throw new AnalyticsFetchError('error');
+    if (Number(response.headers.get('content-length')) > maxBytes)
+      throw new AnalyticsFetchError('too_large');
     const reader = response.body?.getReader();
     if (!reader) throw new AnalyticsFetchError('error');
     const chunks: Uint8Array[] = [];
@@ -95,9 +106,9 @@ export async function fetchAnalytics(
       const { done, value } = await reader.read();
       if (done) break;
       size += value.length;
-      if (size > MAX_BYTES) {
+      if (size > maxBytes) {
         await reader.cancel();
-        throw new AnalyticsFetchError('error');
+        throw new AnalyticsFetchError('too_large');
       }
       chunks.push(value);
     }
@@ -105,6 +116,8 @@ export async function fetchAnalytics(
     return raw ? body : (JSON.parse(body) as unknown);
   } catch (error) {
     if (error instanceof AnalyticsFetchError) throw error;
+    if (error instanceof Error && error.name === 'TimeoutError')
+      throw new AnalyticsFetchError('timeout');
     throw new AnalyticsFetchError('error');
   }
 }
