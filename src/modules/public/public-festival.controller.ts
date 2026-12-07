@@ -33,6 +33,7 @@ import {
 } from './public-festival.service';
 import { PublicLiveService } from './public-live.service';
 import { withPublicPlaceholders } from './artist-placeholder';
+import { withRequestedFestivalId } from './festival-alias-response';
 
 function matchesEtag(header: string | undefined, etag: string): boolean {
   return (
@@ -337,7 +338,10 @@ export class PublicFestivalController {
     schema: jsonErrorSchema('FESTIVAL_NOT_FOUND'),
   })
   async detail(@Param('id') id: string, @Res() response: Response) {
-    const body = withPublicPlaceholders(await this.service.detail(id));
+    const body = withRequestedFestivalId(
+      withPublicPlaceholders(await this.service.detail(id)),
+      id,
+    );
     response.setHeader('Cache-Control', 'public, max-age=60');
     this.send(response, body);
   }
@@ -537,7 +541,9 @@ export class PublicFestivalController {
       return;
     }
     const raw = Buffer.from(
-      JSON.stringify(apiSuccess(withPublicPlaceholders(body))),
+      JSON.stringify(
+        apiSuccess(withRequestedFestivalId(withPublicPlaceholders(body), id)),
+      ),
     );
     response.type('application/json');
     if (acceptsEncoding(acceptEncoding, 'br')) {
