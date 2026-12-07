@@ -988,8 +988,72 @@ export class PublicFestivalService {
     includePublished = false,
   ): Promise<DiscoverySummary[]> {
     const summaries = await this.unmergedDiscoveryCatalog(includePublished);
-    mergeAliasedSummaries(summaries);
+    mergeAliasedSummaries([
+      ...summaries,
+      ...(await this.publishedAliasSummaries(summaries)),
+    ]);
     return summaries;
+  }
+
+  /**
+   * 수집 목록에 없고 발행본만 남은 별칭 항목. 예매 링크·출처·출연진·공식 계정을 대표 항목에 합치는 데만 쓰고
+   * 카탈로그에는 넣지 않는다.
+   */
+  private async publishedAliasSummaries(
+    summaries: DiscoverySummary[],
+  ): Promise<DiscoverySummary[]> {
+    const listed = new Set(summaries.map((summary) => summary.id));
+    const ids = Object.entries(FESTIVAL_ALIASES)
+      .filter(
+        ([alias, canonical]) => listed.has(canonical) && !listed.has(alias),
+      )
+      .map(([alias]) => alias);
+    if (!ids.length) return [];
+    const rows = await this.dataSource.query<
+      { id: string; published: Document | null }[]
+    >(
+      `SELECT id, published FROM admin_festivals
+       WHERE id = ANY($1::text[]) AND published IS NOT NULL AND "publishedVersion" > 0`,
+      [ids],
+    );
+    return (rows ?? []).flatMap(({ id, published }) => {
+      if (!object(published)) return [];
+      const source = object(published.source) ? published.source : {};
+      const sourceUrl = typeof source.url === 'string' ? source.url : null;
+      const ticketLinks = projectedArray(published.ticketLinks, [
+        'label',
+        'url',
+      ]).filter(
+        (link): link is { label: string; url: string } =>
+          typeof link.label === 'string' && typeof link.url === 'string',
+      );
+      const artists = requiredArray(published.artists)
+        .filter((artist) => typeof artist.name === 'string')
+        // 사진은 합친 출처 URL로 기존 공식 사진 매칭이 다시 찾는다(출처 표기 누락 방지).
+        .map((artist) => ({ name: artist.name as string }));
+      const instagram = published.officialInstagramUrl;
+      return [
+        {
+          id,
+          name: typeof published.name === 'string' ? published.name : id,
+          venue: typeof published.venue === 'string' ? published.venue : '',
+          firstDate: '',
+          lastDate: '',
+          packVersion: 0,
+          flagsEnabled: false,
+          thumbUrl: null,
+          ticketLinks,
+          status: 'discovered',
+          sourceUrl: sourceUrl ?? '',
+          sourceUrls: sourceUrl ? [sourceUrl] : [],
+          sortAt: '',
+          ...(artists.length ? { artists } : {}),
+          ...(typeof instagram === 'string'
+            ? { officialInstagramUrl: instagram }
+            : {}),
+        } satisfies DiscoverySummary,
+      ];
+    });
   }
 
   private async unmergedDiscoveryCatalog(
