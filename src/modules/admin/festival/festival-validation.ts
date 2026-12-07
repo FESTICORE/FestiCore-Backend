@@ -29,7 +29,11 @@ const keys = new Set([
   'mapImageUrl',
   'mapAspect',
   'mapStages',
+  'eventStatus',
 ]);
+
+/** 축제 개최 상태. 지정이 없으면 예정대로(`scheduled`)로 본다. */
+export const EVENT_STATUSES = ['scheduled', 'postponed', 'cancelled'];
 
 function object(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -225,6 +229,11 @@ export function validateDraft(
     draft.timetableStatus !== 'verified'
   )
     errors.push('timetableStatus: unpublished 또는 verified 필요');
+  if (
+    draft.eventStatus !== undefined &&
+    !EVENT_STATUSES.includes(draft.eventStatus as string)
+  )
+    errors.push('eventStatus: scheduled·postponed·cancelled 중 하나');
   if (draft.timetableStatus === 'unpublished' && !metadataOnly)
     errors.push(
       'timetableStatus: 미공개 일정은 유효한 eventPeriod와 빈 days/stages/sets 필요',
