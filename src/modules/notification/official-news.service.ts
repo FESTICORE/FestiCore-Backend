@@ -12,6 +12,7 @@ import {
   InstagramMedia,
 } from './instagram-graph.client';
 import { festivalPeriod, records } from './live-activity.service';
+import { announcementKind } from './official-announcement';
 import { PUSH_TARGET_SQL } from './push.service';
 
 const POLL_MS = 5 * 60_000;
@@ -36,6 +37,7 @@ interface FeedTargetRow {
   festivalId: string;
   instagramUrl: string | null;
   days: unknown;
+  eventPeriod?: unknown;
   feedUsername: string | null;
   seededAt: Date | null;
 }
@@ -203,6 +205,7 @@ export class OfficialNewsService implements OnModuleInit, OnModuleDestroy {
       SELECT f."id" AS "festivalId",
         f."published"->>'officialInstagramUrl' AS "instagramUrl",
         f."published"->'days' AS "days",
+        f."published"->'eventPeriod' AS "eventPeriod",
         feed."username" AS "feedUsername", feed."seededAt" AS "seededAt"
       FROM "admin_festivals" f
       LEFT JOIN "official_instagram_feeds" feed ON feed."festivalId" = f."id"
@@ -210,7 +213,14 @@ export class OfficialNewsService implements OnModuleInit, OnModuleDestroy {
         AND f."published"->>'officialInstagramUrl' IS NOT NULL
       ORDER BY f."id"`);
     return rows.filter((row) => {
-      const period = festivalPeriod(records(row.days));
+      // 시간표가 미공개인 축제(days: [])도 공식 발표를 받도록 기간을 eventPeriod로 계산한다.
+      const days = records(row.days);
+      const span = records([row.eventPeriod])[0];
+      const period = festivalPeriod(
+        days.length
+          ? days
+          : [{ date: span?.firstDate }, { date: span?.lastDate }],
+      );
       return (
         period !== null &&
         now.getTime() >= period.start.getTime() - ACTIVE_BEFORE_MS &&
@@ -344,6 +354,27 @@ export class OfficialNewsService implements OnModuleInit, OnModuleDestroy {
            "lastFetchedAt" = EXCLUDED."lastFetchedAt", "lastErrorCode" = NULL`,
       [festivalId, username, now, accountChanged],
     );
+    // 기준선 게시물도 포함해 공식 발표를 관리자 검토 대기로 남긴다. 이미 남긴 발표는 건드리지 않는다.
+    for (const post of posts) {
+      const kind = announcementKind(post.caption);
+      if (!kind) continue;
+      await manager.query(
+        `INSERT INTO "official_announcements"
+          ("festivalId", "mediaId", "kind", "caption", "imageUrl", "permalink", "postedAt", "detectedAt")
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         ON CONFLICT ("festivalId", "mediaId") DO NOTHING`,
+        [
+          festivalId,
+          post.mediaId,
+          kind,
+          post.caption,
+          post.imageUrl,
+          post.permalink,
+          post.postedAt,
+          now,
+        ],
+      );
+    }
     if (!seeded) return;
     const fresh = posts
       .filter(
