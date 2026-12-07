@@ -11,6 +11,7 @@ import {
   HIDDEN_FESTIVAL_IDS,
   isHiddenFestival,
 } from '../../../scripts/festival-aliases.cjs';
+import { officialAccounts } from '../../../scripts/festival-official-accounts.cjs';
 import { DataSource, Repository } from 'typeorm';
 import { AdminFestival } from '../admin/festival/festival.entity';
 import { festivalSetId } from '../admin/festival/festival-set-id';
@@ -2028,7 +2029,10 @@ export class PublicFestivalService {
       ticketLinks: entry.ticketLinks,
       sourceUrl: entry.sourceUrl,
       location: entry.location ?? null,
-      officialInstagramUrl: entry.officialInstagramUrl ?? null,
+      officialInstagramUrl:
+        entry.officialInstagramUrl ??
+        officialAccounts(entry.id)?.instagram ??
+        null,
       artists: [...artists].map(([name, details]) => ({ name, ...details })),
       timetable: uniqueTimetable,
     };
