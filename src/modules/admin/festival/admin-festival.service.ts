@@ -3,6 +3,7 @@ import {
   ConflictException,
   HttpException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -25,6 +26,7 @@ import { AdminAuditService } from '../audit/admin-audit.service';
 import { CacheService } from '../../redis/service/cache.service';
 import { PublicFestivalService } from '../../public/public-festival.service';
 import { festivalSetId } from './festival-set-id';
+import { generatedTimetableReason } from './generated-timetable';
 import { DiscoverySummary } from '../../public/crawl-catalog';
 import { LiveActivityService } from '../../notification/live-activity.service';
 import { PUSH_TARGET_SQL } from '../../notification/push.service';
@@ -348,6 +350,8 @@ function conflict(current: AdminFestival): never {
 
 @Injectable()
 export class AdminFestivalService {
+  private readonly logger = new Logger(AdminFestivalService.name);
+
   constructor(
     @InjectRepository(AdminFestival)
     private readonly festivals: Repository<AdminFestival>,
@@ -682,9 +686,18 @@ export class AdminFestivalService {
         ticketLinks: detail.ticketLinks,
         source,
       });
+      // 공식 원본 없이 만든 시간표는 새 검증 시간표가 없을 때도 유지하지 않는다.
+      const generated = timetable
+        ? null
+        : generatedTimetableReason(previous?.sets);
       // Date corrections cannot invalidate a retained verified timetable.
       // Adopt their new period only together with its complete replacement.
-      if (!timetable && Array.isArray(previous?.days) && previous.days.length) {
+      if (
+        !timetable &&
+        !generated &&
+        Array.isArray(previous?.days) &&
+        previous.days.length
+      ) {
         if (previous.eventPeriod === undefined) delete document.eventPeriod;
         else document.eventPeriod = previous.eventPeriod;
       }
@@ -733,13 +746,19 @@ export class AdminFestivalService {
           sets: keepSetIds(previous?.sets, timetable.sets),
           timetableStatus: 'verified',
         });
-      } else if (!Array.isArray(document.days) || !document.days.length) {
+      } else if (
+        generated ||
+        !Array.isArray(document.days) ||
+        !document.days.length
+      ) {
         Object.assign(document, {
           days: [],
           stages: [],
           sets: [],
           timetableStatus: 'unpublished',
         });
+        // 비운 무대를 가리키는 지도 핀이 검증을 막지 않게 함께 비운다.
+        if (generated) document.mapStages = [];
       }
       // 남겨 둔 공연도 다시 수집한 출연진 사진을 쓴다.
       document.sets = withLatestImages(
@@ -791,6 +810,8 @@ export class AdminFestivalService {
         '공개 수집 정보 자동 발행',
         null,
       );
+      if (generated)
+        this.logger.warn(`추정 시간표를 내렸다 ${id}: ${generated}`);
       return { id, packVersion: published.packVersion, changed: true };
     });
     if (result.changed) await this.cache.invalidatePack(result.id);
