@@ -34,6 +34,7 @@ import {
 import { PublicLiveService } from './public-live.service';
 import { withPublicPlaceholders } from './artist-placeholder';
 import { withRequestedFestivalId } from './festival-alias-response';
+import { publicOrigin, withAbsoluteImageUrls } from './absolute-image-urls';
 
 function matchesEtag(header: string | undefined, etag: string): boolean {
   return (
@@ -251,10 +252,11 @@ export class PublicFestivalController {
     }
     if (!response.hasHeader('Cache-Control'))
       response.setHeader('Cache-Control', 'public, no-cache, must-revalidate');
+    const published = withAbsoluteImageUrls(body, publicOrigin(request));
     this.send(
       response,
-      body,
-      envelopeEtag(this.service.etag(body)),
+      published,
+      envelopeEtag(this.service.etag(published)),
       ifNoneMatch,
     );
   }
@@ -337,10 +339,17 @@ export class PublicFestivalController {
     description: '축제를 찾을 수 없습니다.',
     schema: jsonErrorSchema('FESTIVAL_NOT_FOUND'),
   })
-  async detail(@Param('id') id: string, @Res() response: Response) {
-    const body = withRequestedFestivalId(
-      withPublicPlaceholders(await this.service.detail(id)),
-      id,
+  async detail(
+    @Param('id') id: string,
+    @Req() request: Request,
+    @Res() response: Response,
+  ) {
+    const body = withAbsoluteImageUrls(
+      withRequestedFestivalId(
+        withPublicPlaceholders(await this.service.detail(id)),
+        id,
+      ),
+      publicOrigin(request),
     );
     response.setHeader('Cache-Control', 'public, max-age=60');
     this.send(response, body);
@@ -368,7 +377,7 @@ export class PublicFestivalController {
         data: {
           packVersion: 1,
           packUpdatedAt: '2026-10-20T09:00:00Z',
-          etag: '"cdm8-v1"',
+          etag: '"cdm9-v1"',
           mapVersion: 'zm-3f2a9c1d0b7e',
         },
         message: '성공적으로 처리되었습니다.',
@@ -529,6 +538,7 @@ export class PublicFestivalController {
     @Param('id') id: string,
     @Headers('if-none-match') ifNoneMatch: string | undefined,
     @Headers('accept-encoding') acceptEncoding: string | undefined,
+    @Req() request: Request,
     @Res() response: Response,
   ) {
     const { document: body, etag } = await this.service.publishedPack(id);
@@ -542,7 +552,12 @@ export class PublicFestivalController {
     }
     const raw = Buffer.from(
       JSON.stringify(
-        apiSuccess(withRequestedFestivalId(withPublicPlaceholders(body), id)),
+        apiSuccess(
+          withAbsoluteImageUrls(
+            withRequestedFestivalId(withPublicPlaceholders(body), id),
+            publicOrigin(request),
+          ),
+        ),
       ),
     );
     response.type('application/json');
@@ -657,7 +672,10 @@ export class PublicFestivalController {
     schema: jsonErrorSchema('FESTIVAL_NOT_FOUND'),
   })
   async officialNews(@Param('id') id: string, @Res() response: Response) {
-    const body = await this.service.officialNews(id);
+    const body = withRequestedFestivalId(
+      await this.service.officialNews(id),
+      id,
+    );
     response.setHeader('Cache-Control', 'public, max-age=60');
     this.send(response, body);
   }
@@ -741,7 +759,12 @@ export class PublicFestivalController {
       response.setHeader('Cache-Control', 'private, max-age=30');
       response.setHeader('Vary', 'Authorization');
       response.setHeader('X-Poll-After', '30');
-      this.send(response, body, envelopeEtag(etag), ifNoneMatch);
+      this.send(
+        response,
+        withRequestedFestivalId(body, id),
+        envelopeEtag(etag),
+        ifNoneMatch,
+      );
     } catch (error) {
       if (error instanceof HttpException && error.getStatus() === 429) {
         const detail = error.getResponse();

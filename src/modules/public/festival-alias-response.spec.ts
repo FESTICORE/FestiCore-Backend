@@ -10,6 +10,15 @@ describe('withRequestedFestivalId', () => {
     });
   });
 
+  it('also answers live and official news with the requested festivalId', () => {
+    expect(
+      withRequestedFestivalId(
+        { festivalId: 'fst_b671aed7598b2e50', serverAt: 'x' },
+        'fst_e16965e1733d5d83',
+      ),
+    ).toEqual({ festivalId: 'fst_e16965e1733d5d83', serverAt: 'x' });
+  });
+
   it('keeps canonical and unrelated documents unchanged', () => {
     expect(withRequestedFestivalId(canonical, 'fst_b671aed7598b2e50')).toBe(
       canonical,

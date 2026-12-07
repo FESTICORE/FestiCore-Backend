@@ -66,6 +66,16 @@ function successData<T>(body: unknown): T {
   return envelopeData<T>(body, 'SUCCESS');
 }
 
+/** 응답 사진 주소는 요청 도메인 기준 전체 주소다. 고정 픽스처와 비교할 때만 경로로 되돌린다. */
+const SERVER_IMAGE_URL = /^http:\/\/127\.0\.0\.1:\d+(\/api\/v1\/festivals\/)/;
+function withImagePaths<T>(value: T): T {
+  return JSON.parse(
+    JSON.stringify(value, (_key, item: unknown) =>
+      typeof item === 'string' ? item.replace(SERVER_IMAGE_URL, '$1') : item,
+    ),
+  ) as T;
+}
+
 function errorData<T>(body: unknown, code: string): T {
   return envelopeData<T>(body, code);
 }
@@ -214,8 +224,13 @@ describe('Public festival API', () => {
       .get('/api/v1/festivals?after=2026-10-21&limit=20')
       .set('Origin', 'https://festicoreadmin-dev.up.railway.app')
       .expect(200);
-    const listBody = successData<{ items: unknown[] }>(first.body);
-    expect(listBody.items).toEqual([
+    const listBody = successData<{ items: { thumbUrl?: string }[] }>(
+      first.body,
+    );
+    expect(listBody.items[0]?.thumbUrl).toMatch(
+      /^http:\/\/127\.0\.0\.1:\d+\/api\/v1\/festivals\/images\//,
+    );
+    expect(withImagePaths(listBody.items)).toEqual([
       expect.objectContaining({
         id: pack.id,
         packVersion: 7,
@@ -412,7 +427,7 @@ describe('Public festival API', () => {
     expect(first.headers['cache-control']).toBe(
       'public, no-cache, must-revalidate',
     );
-    expect(successData(first.body)).toEqual(
+    expect(withImagePaths(successData(first.body))).toEqual(
       expect.objectContaining({
         id: pack.id,
         name: pack.name,
@@ -605,7 +620,9 @@ describe('Public festival API', () => {
       label: 'KINTEX HALL 7/8/9/10',
       source: { name: '멜론티켓' },
     });
-    expect(successData<Record<string, unknown>>(response.body)).toMatchObject({
+    expect(
+      withImagePaths(successData<Record<string, unknown>>(response.body)),
+    ).toMatchObject({
       id,
       status: 'discovered',
       thumbUrl:
@@ -1149,7 +1166,9 @@ describe('Public festival API', () => {
     const downloaded = await request(server)
       .get('/api/v1/festivals/fst_000metadata1/pack')
       .expect(200);
-    const document = successData<Record<string, unknown>>(downloaded.body);
+    const document = withImagePaths(
+      successData<Record<string, unknown>>(downloaded.body),
+    );
     expect(document).toMatchObject({
       id: 'fst_000metadata1',
       packVersion: 1,
