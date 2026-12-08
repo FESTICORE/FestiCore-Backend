@@ -416,6 +416,47 @@ describe('recrawled artist images', () => {
     ]);
   });
 
+  it('출연진·수집 시간표에 없고 발행본 공연에만 남은 아티스트도 확정 사진으로 갱신한다', async () => {
+    const f = fixture();
+    await f.service.publishCrawled({ ...detail, artists: [] }, timetable);
+    await expect(
+      f.service.publishCrawled(
+        {
+          ...detail,
+          artists: [],
+          artistPhotos: [
+            { name: 'Artist', imageUrl: image(4) },
+            { name: 'Other', imageUrl: image(5) },
+          ],
+        },
+        null,
+        { keepPublishedTimetable: true },
+      ),
+    ).resolves.toEqual({ packVersion: 2, changed: true });
+    expect(f.row().published!.sets).toEqual([
+      { ...timetable.sets[0], imageUrl: image(4) },
+    ]);
+  });
+
+  it('확정 사진이 이름 하나에 둘 이상이면 고르지 않는다', async () => {
+    const f = fixture();
+    await f.service.publishCrawled({ ...detail, artists: [] }, timetable);
+    await expect(
+      f.service.publishCrawled(
+        {
+          ...detail,
+          artists: [],
+          artistPhotos: [
+            { name: 'Artist', imageUrl: image(4) },
+            { name: 'artist', imageUrl: image(5) },
+          ],
+        },
+        null,
+        { keepPublishedTimetable: true },
+      ),
+    ).resolves.toEqual({ packVersion: 1, changed: false });
+  });
+
   it('moves retained sets and the admin draft to the newest crawled artist image', async () => {
     const f = fixture();
     await f.service.publishCrawled(
