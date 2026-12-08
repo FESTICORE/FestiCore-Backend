@@ -1,5 +1,9 @@
 import { HttpException } from '@nestjs/common';
-import { AdminFestivalService, keepSetIds } from './admin-festival.service';
+import {
+  AdminFestivalService,
+  keepSetIds,
+  officialInstagramFor,
+} from './admin-festival.service';
 import { festivalSetId } from './festival-set-id';
 import { AdminFestival } from './festival.entity';
 
@@ -754,5 +758,22 @@ describe('keepSetIds', () => {
         endsAt: '2026-12-18T21:00:00+09:00',
       },
     ]);
+  });
+});
+
+describe('officialInstagramFor', () => {
+  it('falls back to the curated account of the published row', () => {
+    expect(officialInstagramFor(null, 'fst_b671aed7598b2e50')).toBe(
+      'https://www.instagram.com/herorockfestival/',
+    );
+  });
+  it('keeps a crawled account and leaves unknown festivals empty', () => {
+    expect(
+      officialInstagramFor(
+        'https://www.instagram.com/crawled/',
+        'fst_b671aed7598b2e50',
+      ),
+    ).toBe('https://www.instagram.com/crawled/');
+    expect(officialInstagramFor(undefined, 'fst_0123456789abcdef')).toBeNull();
   });
 });
