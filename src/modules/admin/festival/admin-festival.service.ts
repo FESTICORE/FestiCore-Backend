@@ -26,6 +26,7 @@ import { AdminAuditService } from '../audit/admin-audit.service';
 import { CacheService } from '../../redis/service/cache.service';
 import { PublicFestivalService } from '../../public/public-festival.service';
 import { festivalSetId } from './festival-set-id';
+import { officialAccounts } from '../../../../scripts/festival-official-accounts.cjs';
 import { generatedTimetableReason } from './generated-timetable';
 import { withoutExcludedArtists } from './artist-exclusions';
 import { DiscoverySummary } from '../../public/crawl-catalog';
@@ -311,6 +312,17 @@ function sourceWarnings(draft: FestivalDocument): string[] {
 function newId(): string {
   const bytes = randomBytes(8);
   return 'fst_' + [...bytes].map((b) => alphabet[b % alphabet.length]).join('');
+}
+
+/**
+ * 수집값이 없으면 발행 행 ID 기준 공식 계정 목록을 쓴다. 수집 상세 ID와 발행 행 ID가
+ * 다른 축제(예: 같은 출처로 묶인 히어로 락)도 공식 계정이 빠지지 않게 한다.
+ */
+export function officialInstagramFor(
+  crawled: string | null | undefined,
+  publishedId: string,
+): string | null {
+  return crawled || officialAccounts(publishedId)?.instagram || null;
 }
 
 /** 시각만 바뀐 공연은 같은 무대·아티스트·날짜의 기존 ID를 이어받아 저장한 일정을 지킨다. */
@@ -799,8 +811,8 @@ export class AdminFestivalService {
         ...imageUrlsIn(row?.draft.artists),
       ]);
       // 수집값이 비어 있으면 관리자가 지정한 공식 계정을 지우지 않는다.
-      if (detail.officialInstagramUrl)
-        document.officialInstagramUrl = detail.officialInstagramUrl;
+      const instagram = officialInstagramFor(detail.officialInstagramUrl, id);
+      if (instagram) document.officialInstagramUrl = instagram;
       if (detail.location !== undefined) {
         const directions = document.directions as Record<string, unknown>;
         const oldLocation = verifiedVenueLocation(directions?.location);
