@@ -2066,6 +2066,8 @@ export class PublicFestivalService {
       if (artist.imageUrl)
         addArtistImage(primaryArtistImages, artist.name, artist.imageUrl);
     }
+    const photoNames = new Set<string>();
+    const commonsImageUrls = new Set<string>();
     for (const [key, imageId] of profileImages) {
       const [scope, festivalSourceUrl, artistName] = key.split('\u0000');
       if (
@@ -2074,6 +2076,8 @@ export class PublicFestivalService {
       )
         continue;
       const imageUrl = `/api/v1/festivals/images/${imageId}.webp`;
+      photoNames.add(artistName);
+      if (scope !== '*') commonsImageUrls.add(imageUrl);
       addArtistImage(artistImages, artistName, imageUrl);
       if (festivalSourceUrl === entry.sourceUrl)
         addArtistImage(primaryArtistImages, artistName, imageUrl);
@@ -2172,6 +2176,21 @@ export class PublicFestivalService {
         null,
       artists: [...artists].map(([name, details]) => ({ name, ...details })),
       timetable: uniqueTimetable,
+      // 자동 발행 전용: 출연진·검증 시간표에 없고 발행본 공연에만 남은 아티스트도 사진을 받게 한다.
+      // 출처 표기가 필요한 Commons 사진은 표기 정보가 있을 때만 싣는다.
+      ...(includePublished
+        ? {
+            artistPhotos: [...photoNames].flatMap((name) => {
+              const imageUrl = artistImage(name);
+              if (!imageUrl) return [];
+              const credit = imageCredit(imageUrl);
+              if (commonsImageUrls.has(imageUrl) && !credit) return [];
+              return [
+                { name, imageUrl, ...(credit ? { imageCredit: credit } : {}) },
+              ];
+            }),
+          }
+        : {}),
     };
   }
 

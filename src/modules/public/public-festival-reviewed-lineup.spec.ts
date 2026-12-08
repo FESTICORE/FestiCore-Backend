@@ -58,6 +58,43 @@ describe('reviewed NOL World lineup projection', () => {
     expect((await service.detail(id)).artists).toEqual([]);
   });
 
+  it('자동 발행용 수집 상세에만 출연진 목록 밖의 확정 사진을 싣는다', async () => {
+    const imageId = '00000000-0000-4000-8000-000000000001';
+    const query = jest.fn().mockImplementation((sql: string) => {
+      if (sql.includes('WITH candidates')) return [{ candidate }];
+      if (sql.includes('AS "artistName"'))
+        return [
+          {
+            festivalSourceUrl: url,
+            artistName: '비비',
+            artistAlias: null,
+            artistOfficialName: null,
+            seed: 'reviewed-artist-photo-file',
+            reviewFestivalId: null,
+            id: imageId,
+            author: null,
+            license: null,
+            licenseUrl: null,
+            creditSourceUrl: null,
+            contentHash: 'hash',
+          },
+        ];
+      return [];
+    });
+    const service = new PublicFestivalService(
+      {} as never,
+      {} as never,
+      publicFestivalTestDataSource(query) as never,
+      { packGeneration: jest.fn().mockResolvedValue(null) } as never,
+    );
+    const detail = await service.crawlDetail(id);
+    expect(detail.artists).toEqual([]);
+    expect(detail.artistPhotos).toEqual([
+      { name: '비비', imageUrl: `/api/v1/festivals/images/${imageId}.webp` },
+    ]);
+    expect(await service.discovered(id)).not.toHaveProperty('artistPhotos');
+  });
+
   it('keeps private OCR evidence out of public discovered detail and adds approved names only', async () => {
     const query = jest.fn().mockImplementation((sql: string) => {
       if (sql.includes('WITH candidates')) return [{ candidate }];
