@@ -48,6 +48,8 @@ export interface CrawledFestivalDetail {
   artists?: unknown[];
   /** 검증 시간표 공연. 출연진 목록이 비어 시간표에만 있는 아티스트의 사진을 여기서 찾는다. */
   timetable?: unknown[];
+  /** 수집 상세가 이름으로 하나로 정한 출연진 사진. 발행본 공연에만 남은 아티스트에도 쓴다. */
+  artistPhotos?: unknown[];
   location?: unknown;
   officialInstagramUrl?: string | null;
 }
@@ -139,6 +141,42 @@ function crawledArtistImages(
       artistNameKeys(name).flatMap((key) => [...(people.get(key) ?? [])]),
     );
     return found.size === 1 ? (images[[...found][0]] ?? null) : null;
+  };
+}
+
+/** 이름이 맞는 확정 사진이 하나일 때만 고른다(별명이 겹쳐 같은 사진이 여러 번 맞아도 하나로 본다). */
+function resolvedArtistPhotos(
+  photos: unknown[] | undefined,
+): (name: unknown) => ArtistImage | null {
+  const byKey = new Map<string, Map<string, ArtistImage>>();
+  for (const value of photos ?? []) {
+    const name = artistName(value);
+    const photo = item(value);
+    if (
+      name === null ||
+      typeof photo?.imageUrl !== 'string' ||
+      !STORED_ARTIST_IMAGE.test(photo.imageUrl)
+    )
+      continue;
+    const image: ArtistImage = {
+      imageUrl: photo.imageUrl,
+      ...(photo.imageCredit ? { imageCredit: photo.imageCredit } : {}),
+    };
+    for (const key of artistNameKeys(name))
+      byKey.set(
+        key,
+        (byKey.get(key) ?? new Map<string, ArtistImage>()).set(
+          image.imageUrl,
+          image,
+        ),
+      );
+  }
+  return (name) => {
+    if (typeof name !== 'string') return null;
+    const found = new Map<string, ArtistImage>();
+    for (const key of artistNameKeys(name))
+      for (const [url, image] of byKey.get(key) ?? []) found.set(url, image);
+    return found.size === 1 ? [...found.values()][0] : null;
   };
 }
 
@@ -749,11 +787,13 @@ export class AdminFestivalService {
       const scheduledArtists = timetableArtists(detail.timetable);
       const fromArtists = crawledArtistImages(detail.artists);
       const fromTimetable = crawledArtistImages(scheduledArtists);
+      const fromPhotos = resolvedArtistPhotos(detail.artistPhotos);
       const imageFor = (name: unknown) =>
-        fromArtists(name) ?? fromTimetable(name);
+        fromArtists(name) ?? fromTimetable(name) ?? fromPhotos(name);
       const collected = await collectedImages(manager, previous?.artists, [
         ...imageUrlsIn(detail.artists),
         ...imageUrlsIn(scheduledArtists),
+        ...imageUrlsIn(detail.artistPhotos),
         ...imageUrlsIn(previous?.sets),
         ...imageUrlsIn(row?.draft.sets),
         ...imageUrlsIn(row?.draft.artists),
