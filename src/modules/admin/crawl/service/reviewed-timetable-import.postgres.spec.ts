@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { resolve } from 'path';
+import { copyFileSync, mkdtempSync } from 'fs';
+import { tmpdir } from 'os';
+import { join, resolve } from 'path';
 import { DataSource } from 'typeorm';
 import { ReviewedTimetableImportService } from './reviewed-timetable-import.service';
 
@@ -52,7 +54,12 @@ describePostgres('공식 시간표 판독본 반영 (PostgreSQL)', () => {
   });
 
   it('imports each official day once and asks for automatic publication', async () => {
-    const dir = resolve('.spec/data');
+    // 다른 축제 판독본이 늘어도 이 검사가 흔들리지 않게 히어로 락 판독본만 따로 둔다.
+    const dir = mkdtempSync(join(tmpdir(), 'reviewed-timetable-'));
+    copyFileSync(
+      resolve('.spec/data/hero-rock-incheon-2026-timetable.tsv'),
+      join(dir, 'hero-rock-incheon-2026-timetable.tsv'),
+    );
     await expect(service.importAll(dir)).resolves.toBe(3);
     await expect(service.importAll(dir)).resolves.toBe(0);
     expect(requestAfterCrawl).toHaveBeenCalledTimes(1);

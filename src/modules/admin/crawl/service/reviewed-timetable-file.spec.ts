@@ -130,3 +130,92 @@ describe('Hero Rock timetable names match the Melon lineup photos', () => {
     ).toBe(true);
   });
 });
+
+describe('Countdown Fantasy overnight timetable', () => {
+  const cdf = readFileSync(
+    resolve('.spec/data/countdown-fantasy-2026-2027-timetable.tsv'),
+    'utf8',
+  );
+
+  it('reads 24:00 and later as the next day while keeping the set date', () => {
+    const file = parseReviewedTimetable(cdf)!;
+    expect(file.days.map((day) => [day.date, day.sets.length])).toEqual([
+      ['2026-12-31', 24],
+      ['2027-01-01', 7],
+    ]);
+    expect(file.days[0].sets).toContainEqual({
+      artist: '혁오',
+      date: '2026-12-31',
+      stageName: 'STATION STARDUST',
+      startsAt: '2026-12-31T23:20:00+09:00',
+      endsAt: '2027-01-01T00:20:00+09:00',
+    });
+    expect(file.days[1].sets).toContainEqual({
+      artist: 'DJ Funkin Cat',
+      date: '2027-01-01',
+      stageName: 'WHITEMOON LOUNGE',
+      startsAt: '2027-01-01T04:00:00+09:00',
+      endsAt: '2027-01-01T05:00:00+09:00',
+    });
+  });
+
+  it('still rejects an overnight end before the start and hours past 29', () => {
+    expect(() =>
+      parseReviewedTimetable(
+        cdf.replace('\t23:20\t24:20\t혁오', '\t24:20\t23:20\t혁오'),
+      ),
+    ).toThrow('판독본 공연 형식 오류');
+    expect(() =>
+      parseReviewedTimetable(
+        cdf.replace('\t23:20\t24:20\t혁오', '\t23:20\t30:20\t혁오'),
+      ),
+    ).toThrow('판독본 공연 형식 오류');
+    expect(() =>
+      parseReviewedTimetable(
+        cdf.replace('\t00:50\t01:40\t실리카겔', '\t24:50\t25:40\t실리카겔'),
+      ),
+    ).toThrow('판독본 공연 형식 오류');
+  });
+
+  it('builds a two-day, three-stage pack timetable for automatic publication', () => {
+    const file = parseReviewedTimetable(cdf)!;
+    const draft = buildDraft(
+      {
+        id: 'fst_c39663182b10a105',
+        name: 'COUNTDOWN FANTASY 2026-2027',
+        venue: '킨텍스',
+        firstDate: '2026-12-31',
+        lastDate: '2027-01-01',
+        sourceUrl: file.festivalSourceUrl,
+        ticketLinks: [],
+        artists: [],
+        timetable: file.days.flatMap((day) =>
+          day.sets.map((set, index) => ({
+            id: `${day.date}-${index}`,
+            ...set,
+            imageUrl: null,
+            sourceUrl: file.sourcePageUrl,
+            sourceImageUrl: null,
+            verifiedAt: '2026-12-09T00:00:00.000Z',
+          })),
+        ),
+      },
+      false,
+    ) as unknown as {
+      days: { date: string; startsAt: string; endsAt: string }[];
+      stages: { name: string }[];
+      sets: unknown[];
+    };
+    expect(typeof draft).toBe('object');
+    expect(draft.days.map((day) => day.date)).toEqual([
+      '2026-12-31',
+      '2027-01-01',
+    ]);
+    expect(draft.stages.map((stage) => stage.name).sort()).toEqual([
+      'STATION STARDUST',
+      'VIVID PLANET 27',
+      'WHITEMOON LOUNGE',
+    ]);
+    expect(draft.sets).toHaveLength(31);
+  });
+});
