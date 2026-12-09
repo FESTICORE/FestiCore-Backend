@@ -10,11 +10,14 @@ import type { CrawlTimetableSet } from '../entity/crawl-timetable-revision.entit
  * # sourcePageUrl=<공식 발표 게시물 URL>
  * # image=<YYYY-MM-DD> <원본 이미지 URL> <SHA-256> <공연 수>   (날짜마다 한 줄)
  * date\tstageName\tstart\tend\tartist
+ *
+ * date는 시작 시각의 날짜다. 자정을 넘겨 끝나는 공연만 end를 24:00~29:59로 적고(예: 23:20\t24:20),
+ * 자정 이후에 시작하는 공연은 다음 날짜 행에 00:00~로 적는다.
  */
 export const REVIEWED_TIMETABLE_FORMAT = 'festicore-reviewed-timetable-v1';
 const HEADER = 'date\tstageName\tstart\tend\tartist';
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
-const TIME = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+const TIME = /^(?:[01]\d|2[0-9]):[0-5]\d$/;
 const HTTPS = /^https:\/\/\S+$/;
 
 export interface ReviewedTimetableDay {
@@ -30,6 +33,16 @@ export interface ReviewedTimetableFile {
   festivalSourceUrl: string;
   sourcePageUrl: string;
   days: ReviewedTimetableDay[];
+}
+
+/** 날짜와 HH:mm(24:00 이후는 다음 날)을 한국 시각 ISO 문자열로 바꾼다. */
+function kstTime(date: string, time: string): string {
+  const hours = Number(time.slice(0, 2));
+  if (hours < 24) return `${date}T${time}:00+09:00`;
+  const next = new Date(`${date}T00:00:00Z`);
+  next.setUTCDate(next.getUTCDate() + 1);
+  const hh = String(hours - 24).padStart(2, '0');
+  return `${next.toISOString().slice(0, 10)}T${hh}${time.slice(2)}:00+09:00`;
 }
 
 function validDate(value: string): boolean {
@@ -90,6 +103,7 @@ export function parseReviewedTimetable(
       !stageName?.trim() ||
       stageName.length > 100 ||
       !TIME.test(start ?? '') ||
+      start >= '24:00' ||
       !(TIME.test(end ?? '') || end === '') ||
       (end !== '' && end <= start) ||
       !artist?.trim() ||
@@ -102,8 +116,8 @@ export function parseReviewedTimetable(
         artist: artist.trim(),
         date,
         stageName: stageName.trim(),
-        startsAt: `${date}T${start}:00+09:00`,
-        endsAt: end ? `${date}T${end}:00+09:00` : null,
+        startsAt: kstTime(date, start),
+        endsAt: end ? kstTime(date, end) : null,
       },
     ]);
   }

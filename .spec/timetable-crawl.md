@@ -53,7 +53,7 @@ XMF 검토 자료도 [공식 공지](https://xmfestival.com/notice)의 Day 1·2 
 
 ## 저장소 판독본 자동 반영
 
-- 공식 이미지를 카드별로 대조해 PR 검토를 거친 판독본은 `.spec/data/*.tsv`에 `# format=festicore-reviewed-timetable-v1` 형식으로 둔다. 머리글에 `festivalSourceUrl`(축제 출처), `sourcePageUrl`(공식 발표 게시물), 날짜마다 `image=<날짜> <원본 이미지 URL> <SHA-256> <공연 수>`를 적고, 본문은 `date`·`stageName`·`start`·`end`·`artist` 열이다. 종료가 미표기면 `end`를 비운다(`null`).
+- 공식 이미지를 카드별로 대조해 PR 검토를 거친 판독본은 `.spec/data/*.tsv`에 `# format=festicore-reviewed-timetable-v1` 형식으로 둔다. 머리글에 `festivalSourceUrl`(축제 출처), `sourcePageUrl`(공식 발표 게시물), 날짜마다 `image=<날짜> <원본 이미지 URL> <SHA-256> <공연 수>`를 적고, 본문은 `date`·`stageName`·`start`·`end`·`artist` 열이다. 종료가 미표기면 `end`를 비운다(`null`). `date`는 시작 시각의 날짜다. 자정을 넘겨 끝나는 공연만 `end`를 `24:00`~`29:59`로 적고 다음 날 시각으로 저장한다. 자정 이후에 시작하는 공연은 다음 날짜 행에 `00:00`부터 적는다(`start`는 24시 미만만 허용).
 - 서버는 기동할 때(`ReviewedTimetableImportService`) 배포 이미지의 `review-data`(로컬은 `.spec/data`, `REVIEW_DATA_DIR`로 변경 가능)에서 이 형식의 파일만 읽는다. 날짜별 공연 수가 이미지 표기와 다르거나 시각·URL·해시 형식이 틀리면 그 파일을 건너뛰고 경고만 남긴다.
 - 날짜마다 수집하지 않는(`enabled=false`, `seed=reviewed-timetable`) 시간표 소스와 실행 기록을 두고 `verified` revision을 만든다. 감사 actor는 `system:reviewed-timetable-import`다. 같은 내용(날짜별 판독 해시)은 다시 넣지 않고, 바뀐 판독본은 새 revision으로 최신본이 된다.
 - 새로 넣으면 자동 발행을 요청한다. 이후는 기존 경로(수집 상세 → `publishCrawled`)로 새 팩 버전이 발행된다. 관리자 토큰이 필요 없다.
