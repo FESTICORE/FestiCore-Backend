@@ -327,9 +327,19 @@ def check_gh_pr(action, part, base):
         tokens = shlex.split(part)
     except ValueError:
         tokens = []
-    target = next((t for t in tokens if not t.startswith("-")), None)
+    # 다른 저장소의 PR(-R/--repo)은 그 저장소 기준으로 대상 브랜치를 확인한다.
+    repo, rest, items = None, [], iter(tokens)
+    for token in items:
+        if token in ("-R", "--repo"):
+            repo = next(items, None)
+        elif token.startswith("--repo="):
+            repo = token.split("=", 1)[1]
+        else:
+            rest.append(token)
+    target = next((t for t in rest if not t.startswith("-")), None)
     try:
-        result = subprocess.run(["gh", "pr", "view", *([target] if target else []), "--json",
+        result = subprocess.run(["gh", "pr", "view", *([target] if target else []),
+                                 *(["-R", repo] if repo else []), "--json",
                                  "baseRefName,headRefName", "-q", '.baseRefName + " " + .headRefName'], cwd=base if os.path.isdir(base) else None,
                                 capture_output=True, text=True, timeout=15, stdin=subprocess.DEVNULL)
     except (OSError, subprocess.TimeoutExpired):
