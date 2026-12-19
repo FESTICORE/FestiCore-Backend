@@ -4,6 +4,16 @@ function record(value: unknown): value is Zone {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
+const DEFAULT_ZONE_PREFIXES = ['zon_stage_', 'zon_default_'] as const;
+
+/** 운영자가 그린 존이 아니라 무대 · 공용 장소로 만든 기본 존인지. 기본 존은 지도 좌표가 없다. */
+export function isDefaultZoneId(id: unknown): boolean {
+  return (
+    typeof id === 'string' &&
+    DEFAULT_ZONE_PREFIXES.some((prefix) => id.startsWith(prefix))
+  );
+}
+
 /** 무대가 없어도 고를 수 있는 공용 장소. */
 const COMMON_ZONES: readonly { id: string; name: string; kind: string }[] = [
   { id: 'zon_default_entrance', name: '입구 근처', kind: '편의' },
