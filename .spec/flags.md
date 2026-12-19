@@ -118,6 +118,18 @@
   없이 현재 상태를 200으로 돌려준다.
 - 열이 없던 이전 깃발(`statusClientAt` null)은 첫 변경을 오래됨 검사 없이 받는다.
 
+### 직접 쓴 깃발 위치 (`zoneLabel`)
+
+- 존 목록에 맞는 위치가 없으면 `POST /flags/:flagId/status`와 관리자 강제 변경에 `zoneId` 대신
+  `zoneLabel`(문자열)을 보낸다. 앞뒤 공백을 지운 뒤 1..20자(문자 수)이고 제어 문자는 400 `VALIDATION`이다.
+  `zoneId`와 함께 보내면 400 `VALIDATION`이다. 상태 전이 규칙에서는 `zoneId`와 같은 위치 입력으로 본다.
+- 저장은 상호 배타다. `zoneLabel`을 받으면 `zoneId`=null, `zoneId`를 받으면 `zoneLabel`=null,
+  종료·축제 이동처럼 위치를 지우는 경로는 둘 다 null이다. 휴식 전환은 둘 다 유지한다.
+- `zoneId`를 내보내는 모든 깃발 상태(`statusView`, 기수 상태, 공개 상세·대표 깃발, 관리자 기수 현황,
+  라이브 `activeFlags`, 상태 이벤트, Live Activity `pinnedFlag`)는 `zoneLabel: string | null`을 함께 준다.
+- 같은 `clientAt`의 같은 상태 재전송 판정은 `zoneLabel`도 비교한다(앞뒤 공백 제거 후).
+- 깃발 상태 알림 본문은 `zoneLabel`이 있으면 끝에 `위치: <zoneLabel>`을 붙이고 payload에 `zoneLabel`을 담는다.
+
 ### 기수 상태의 마지막 변경자
 
 - `GET /flags/:flagId/bearer`의 `status`와 `POST /flags/:flagId/status` 응답은

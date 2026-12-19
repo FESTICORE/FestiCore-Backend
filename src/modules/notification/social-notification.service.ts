@@ -93,6 +93,7 @@ export class SocialNotificationService
       flagId: flag.id,
       status: flag.status,
       zoneId: flag.zoneId,
+      zoneLabel: flag.zoneLabel,
       activity: flag.activity,
       actorUserId,
     };

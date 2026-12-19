@@ -1,4 +1,4 @@
-import { ConflictException } from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import { Flag } from './flag.entity';
 import {
   bearerStatusView,
@@ -15,6 +15,7 @@ const flag = (status: Flag['status']): Flag =>
     id: 'flg_test',
     status,
     zoneId: status === 'scheduled' ? null : 'zon_a',
+    zoneLabel: null,
     activity:
       status === 'active' ? 'slam' : status === 'resting' ? 'resting' : null,
     restartDate: null,
@@ -192,10 +193,20 @@ describe('Flag status rules', () => {
   it('accepts a complete forced state and rejects invalid or server-owned fields', () => {
     expect(
       forcedStatus({ status: 'active', zoneId: 'zon_a', activity: 'sing' }),
-    ).toEqual({ status: 'active', zoneId: 'zon_a', activity: 'sing' });
+    ).toEqual({
+      status: 'active',
+      zoneId: 'zon_a',
+      zoneLabel: null,
+      activity: 'sing',
+    });
     expect(
       forcedStatus({ status: 'ended', zoneId: null, activity: null }),
-    ).toEqual({ status: 'ended', zoneId: null, activity: null });
+    ).toEqual({
+      status: 'ended',
+      zoneId: null,
+      zoneLabel: null,
+      activity: null,
+    });
     expect(() =>
       forcedStatus({ status: 'active', zoneId: null, activity: 'sing' }),
     ).toThrow();
@@ -213,5 +224,143 @@ describe('Flag status rules', () => {
         updatedAt: now.toISOString(),
       }),
     ).toThrow();
+  });
+
+  describe('zoneLabel', () => {
+    const at = now.toISOString();
+
+    it('trims and accepts 1..20 characters counted as characters', () => {
+      expect(
+        nextStatus(
+          flag('scheduled'),
+          { zoneLabel: '  매표소 앞  ', activity: 'slam', clientAt: at },
+          now,
+        ),
+      ).toMatchObject({
+        status: 'active',
+        zoneId: null,
+        zoneLabel: '매표소 앞',
+        activity: 'slam',
+      });
+      const twenty = '🎸'.repeat(20);
+      expect(
+        nextStatus(flag('active'), { zoneLabel: twenty, clientAt: at }, now)
+          .zoneLabel,
+      ).toBe(twenty);
+    });
+
+    it.each([
+      ['empty', ''],
+      ['blank', '   '],
+      ['too long', '가'.repeat(21)],
+      ['control character', '무대\n앞'],
+      ['not a string', 3],
+      ['null', null],
+    ])('rejects %s', (_name, zoneLabel) => {
+      expect(() =>
+        nextStatus(flag('active'), { zoneLabel, clientAt: at }, now),
+      ).toThrow(BadRequestException);
+    });
+
+    it('rejects zoneId and zoneLabel together', () => {
+      expect(() =>
+        nextStatus(
+          flag('scheduled'),
+          { zoneId: 'zon_a', zoneLabel: '앞', activity: 'slam', clientAt: at },
+          now,
+        ),
+      ).toThrow(BadRequestException);
+      expect(() =>
+        forcedStatus({
+          status: 'active',
+          zoneId: 'zon_a',
+          zoneLabel: '앞',
+          activity: 'sing',
+        }),
+      ).toThrow(BadRequestException);
+    });
+
+    it('counts zoneLabel alone as a status change', () => {
+      expect(
+        nextStatus(
+          flag('resting'),
+          { zoneLabel: '화장실 옆', clientAt: at },
+          now,
+        ),
+      ).toMatchObject({
+        status: 'resting',
+        zoneId: null,
+        zoneLabel: '화장실 옆',
+      });
+    });
+
+    it('keeps zoneId and zoneLabel mutually exclusive when stored', () => {
+      const labelled = Object.assign(flag('active'), {
+        zoneId: null,
+        zoneLabel: '매표소 앞',
+      });
+      expect(
+        nextStatus(labelled, { zoneId: 'zon_b', clientAt: at }, now),
+      ).toMatchObject({ zoneId: 'zon_b', zoneLabel: null });
+      expect(
+        nextStatus(labelled, { status: 'resting', clientAt: at }, now),
+      ).toMatchObject({ zoneId: null, zoneLabel: '매표소 앞' });
+      expect(
+        nextStatus(labelled, { status: 'ended', clientAt: at }, now),
+      ).toMatchObject({ zoneId: null, zoneLabel: null, activity: null });
+      expect(
+        forcedStatus({
+          status: 'resting',
+          zoneId: null,
+          zoneLabel: ' 입구 ',
+          activity: 'resting',
+        }),
+      ).toEqual({
+        status: 'resting',
+        zoneId: null,
+        zoneLabel: '입구',
+        activity: 'resting',
+      });
+      expect(() =>
+        forcedStatus({
+          status: 'ended',
+          zoneId: null,
+          zoneLabel: '입구',
+          activity: null,
+        }),
+      ).toThrow(BadRequestException);
+    });
+
+    it('includes zoneLabel in the status view', () => {
+      const labelled = Object.assign(flag('active'), {
+        zoneId: null,
+        zoneLabel: '매표소 앞',
+      });
+      expect(statusView(labelled)).toMatchObject({
+        zoneId: null,
+        zoneLabel: '매표소 앞',
+      });
+      expect(bearerStatusView(labelled, '민지').zoneLabel).toBe('매표소 앞');
+    });
+
+    it('treats the same zoneLabel at the applied clientAt as a repeat', () => {
+      const applied = Object.assign(flag('active'), {
+        zoneId: null,
+        zoneLabel: '매표소 앞',
+      });
+      const clientAt = applied.statusClientAt!.toISOString();
+      expect(
+        repeatsAppliedStatus(applied, { zoneLabel: ' 매표소 앞 ', clientAt }),
+      ).toBe(true);
+      expect(
+        repeatsAppliedStatus(applied, { zoneLabel: '입구', clientAt }),
+      ).toBe(false);
+      expect(
+        repeatsAppliedStatus(flag('active'), {
+          zoneLabel: 'zon_a',
+          clientAt: flag('active').statusClientAt!.toISOString(),
+        }),
+      ).toBe(false);
+    });
   });
 });

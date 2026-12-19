@@ -144,25 +144,73 @@ export function validateAdminFlagInput(
   };
 }
 
+/**
+ * 직접 쓴 깃발 위치. 앞뒤 공백을 지우고 1..20자(문자 수)이며 제어 문자를 막는다.
+ * 존 목록에 맞는 곳이 없을 때 존 ID 대신 쓴다.
+ */
+export function parseZoneLabel(value: unknown): string {
+  const label = typeof value === 'string' ? value.trim() : '';
+  const length = [...label].length;
+  if (length < 1 || length > 20 || /\p{Cc}/u.test(label))
+    throw new BadRequestException({
+      code: 'VALIDATION',
+      message: 'zoneLabel은 제어 문자 없는 1..20자여야 합니다.',
+    });
+  return label;
+}
+
+/** 존 ID와 직접 쓴 위치 중 보낸 쪽. 둘 다 보내면 막고, 안 보냈으면 undefined. */
+function placeInput(
+  zoneId: unknown,
+  zoneLabel: unknown,
+): Pick<Flag, 'zoneId' | 'zoneLabel'> | undefined {
+  if (zoneId !== undefined && zoneLabel !== undefined)
+    throw new BadRequestException({
+      code: 'VALIDATION',
+      message: 'zoneId와 zoneLabel을 동시에 보낼 수 없습니다.',
+    });
+  if (zoneLabel !== undefined)
+    return { zoneId: null, zoneLabel: parseZoneLabel(zoneLabel) };
+  if (zoneId === undefined) return undefined;
+  if (typeof zoneId !== 'string' || !zoneId)
+    throw new BadRequestException({
+      code: 'VALIDATION',
+      message: 'zoneId가 올바르지 않습니다.',
+    });
+  return { zoneId, zoneLabel: null };
+}
+
 export function nextStatus(
   flag: Flag,
   input: unknown,
   now = new Date(),
 ): Pick<
   Flag,
-  'status' | 'zoneId' | 'activity' | 'restartDate' | 'statusClientAt'
+  | 'status'
+  | 'zoneId'
+  | 'zoneLabel'
+  | 'activity'
+  | 'restartDate'
+  | 'statusClientAt'
 > {
   if (
     !isRecord(input) ||
     !Object.keys(input).every((key) =>
-      ['zoneId', 'activity', 'status', 'restart', 'clientAt'].includes(key),
+      [
+        'zoneId',
+        'zoneLabel',
+        'activity',
+        'status',
+        'restart',
+        'clientAt',
+      ].includes(key),
     )
   )
     throw new BadRequestException({
       code: 'VALIDATION',
       message: '상태 요청 형식이 올바르지 않습니다.',
     });
-  const { zoneId, activity, status, restart, clientAt } = input;
+  const { zoneId, zoneLabel, activity, status, restart, clientAt } = input;
   if (typeof clientAt !== 'string' || Number.isNaN(Date.parse(clientAt)))
     throw new BadRequestException({
       code: 'VALIDATION',
@@ -181,16 +229,18 @@ export function nextStatus(
       code: 'STATUS_STALE',
       current: statusView(flag),
     });
-  if (zoneId === undefined && activity === undefined && status === undefined)
+  if (
+    zoneId === undefined &&
+    zoneLabel === undefined &&
+    activity === undefined &&
+    status === undefined
+  )
     throw new BadRequestException({
       code: 'VALIDATION',
-      message: 'zoneId, activity, status 중 하나가 필요합니다.',
+      message: 'zoneId, zoneLabel, activity, status 중 하나가 필요합니다.',
     });
-  if (zoneId !== undefined && (typeof zoneId !== 'string' || !zoneId))
-    throw new BadRequestException({
-      code: 'VALIDATION',
-      message: 'zoneId가 올바르지 않습니다.',
-    });
+  // 전이 규칙은 존 ID와 직접 쓴 위치를 같은 위치 입력으로 본다.
+  const place = placeInput(zoneId, zoneLabel);
   if (activity !== undefined && !ACTIVITIES.has(activity as string))
     throw new BadRequestException({
       code: 'VALIDATION',
@@ -213,56 +263,59 @@ export function nextStatus(
     });
   };
   let next: FlagLifecycle = flag.status;
-  let nextZone = flag.zoneId;
+  let nextPlace: Pick<Flag, 'zoneId' | 'zoneLabel'> = {
+    zoneId: flag.zoneId,
+    zoneLabel: flag.zoneLabel,
+  };
   let nextActivity: FlagActivity | null = flag.activity;
   let restartDate = flag.restartDate;
   if (flag.status === 'scheduled') {
-    if (status === 'ended' && zoneId === undefined) {
+    if (status === 'ended' && place === undefined) {
       next = 'ended';
       nextActivity = null;
-      nextZone = null;
+      nextPlace = { zoneId: null, zoneLabel: null };
     } else if (
-      zoneId !== undefined &&
+      place !== undefined &&
       activity !== undefined &&
       status === undefined
     ) {
       next = 'active';
-      nextZone = zoneId;
+      nextPlace = place;
       nextActivity = activity as FlagActivity;
     } else reject();
   } else if (flag.status === 'active') {
-    if (status === 'resting' && zoneId === undefined) {
+    if (status === 'resting' && place === undefined) {
       next = 'resting';
       nextActivity = 'resting';
-    } else if (status === 'ended' && zoneId === undefined) {
+    } else if (status === 'ended' && place === undefined) {
       next = 'ended';
       nextActivity = null;
-      nextZone = null;
+      nextPlace = { zoneId: null, zoneLabel: null };
     } else if (
       status === undefined &&
-      (zoneId !== undefined) !== (activity !== undefined)
+      (place !== undefined) !== (activity !== undefined)
     ) {
-      nextZone = zoneId ?? nextZone;
+      nextPlace = place ?? nextPlace;
       nextActivity = (activity as FlagActivity | undefined) ?? nextActivity;
     } else reject();
   } else if (flag.status === 'resting') {
-    if (status === 'ended' && zoneId === undefined) {
+    if (status === 'ended' && place === undefined) {
       next = 'ended';
       nextActivity = null;
-      nextZone = null;
+      nextPlace = { zoneId: null, zoneLabel: null };
     } else if (
       status === undefined &&
       activity !== undefined &&
-      zoneId === undefined
+      place === undefined
     ) {
       next = 'active';
       nextActivity = activity as FlagActivity;
     } else if (
       status === undefined &&
-      zoneId !== undefined &&
+      place !== undefined &&
       activity === undefined
     )
-      nextZone = zoneId;
+      nextPlace = place;
     else reject();
   } else {
     const today = new Intl.DateTimeFormat('en-CA', {
@@ -274,7 +327,7 @@ export function nextStatus(
     if (
       restartDate === today ||
       restart !== true ||
-      !zoneId ||
+      !place ||
       !activity ||
       status !== undefined
     )
@@ -283,13 +336,13 @@ export function nextStatus(
         message: '하루 한 번만 확인 후 재시작할 수 있습니다.',
       });
     next = 'active';
-    nextZone = zoneId;
+    nextPlace = place;
     nextActivity = activity as FlagActivity;
     restartDate = today;
   }
   return {
     status: next,
-    zoneId: nextZone,
+    ...nextPlace,
     activity: nextActivity,
     restartDate,
     // 허용한 미래 시각(최대 5분)을 그대로 남기면 다른 기수의 정상 변경이 그동안 막히므로 서버 시각으로 자른다.
@@ -310,10 +363,14 @@ export function repeatsAppliedStatus(flag: Flag, input: unknown): boolean {
     clientTime !== flag.statusClientAt.getTime()
   )
     return false;
-  const { zoneId, activity, status } = input;
+  const { zoneId, zoneLabel, activity, status } = input;
   return (
     (status === undefined || status === flag.status) &&
     (zoneId === undefined || zoneId === flag.zoneId) &&
+    (zoneLabel === undefined ||
+      (typeof zoneLabel === 'string' &&
+        flag.zoneLabel !== null &&
+        zoneLabel.trim() === flag.zoneLabel)) &&
     (activity === undefined || activity === flag.activity)
   );
 }
@@ -321,11 +378,11 @@ export function repeatsAppliedStatus(flag: Flag, input: unknown): boolean {
 /** 관리자 강제 변경은 일반 기수의 전이 제한을 우회하되 상태 조합은 검증한다. */
 export function forcedStatus(
   input: unknown,
-): Pick<Flag, 'status' | 'zoneId' | 'activity'> {
+): Pick<Flag, 'status' | 'zoneId' | 'zoneLabel' | 'activity'> {
   if (
     !isRecord(input) ||
     Object.keys(input).some(
-      (key) => !['status', 'zoneId', 'activity'].includes(key),
+      (key) => !['status', 'zoneId', 'zoneLabel', 'activity'].includes(key),
     )
   ) {
     throw new BadRequestException({
@@ -333,46 +390,43 @@ export function forcedStatus(
       message: '상태 요청 형식이 올바르지 않습니다.',
     });
   }
-  const { status, zoneId, activity } = input;
+  const { status, zoneId, zoneLabel, activity } = input;
   if (!['scheduled', 'active', 'resting', 'ended'].includes(status as string)) {
     throw new BadRequestException({
       code: 'VALIDATION',
       message: 'status가 올바르지 않습니다.',
     });
   }
+  if (status === 'scheduled' || status === 'ended') {
+    if (zoneId !== null || activity !== null || (zoneLabel ?? null) !== null)
+      throw new BadRequestException({
+        code: 'VALIDATION',
+        message: '대기/종료 상태의 존과 활동은 null이어야 합니다.',
+      });
+    return {
+      status,
+      zoneId: null,
+      zoneLabel: null,
+      activity: null,
+    };
+  }
+  // 관리자 도구는 빈 쪽을 null로 보낼 수 있어 null은 보내지 않은 것으로 본다.
+  const place = placeInput(zoneId ?? undefined, zoneLabel ?? undefined);
+  const active = status === 'active';
   if (
-    status === 'active' &&
-    (typeof zoneId !== 'string' ||
-      !zoneId ||
-      !ACTIVITIES.has(activity as string))
-  ) {
+    !place ||
+    (active ? !ACTIVITIES.has(activity as string) : activity !== 'resting')
+  )
     throw new BadRequestException({
       code: 'VALIDATION',
-      message: '활동 중 상태에는 존과 활동이 필요합니다.',
+      message: active
+        ? '활동 중 상태에는 존과 활동이 필요합니다.'
+        : '휴식 중 상태에는 존과 resting 활동이 필요합니다.',
     });
-  }
-  if (
-    status === 'resting' &&
-    (typeof zoneId !== 'string' || !zoneId || activity !== 'resting')
-  ) {
-    throw new BadRequestException({
-      code: 'VALIDATION',
-      message: '휴식 중 상태에는 존과 resting 활동이 필요합니다.',
-    });
-  }
-  if (
-    (status === 'scheduled' || status === 'ended') &&
-    (zoneId !== null || activity !== null)
-  ) {
-    throw new BadRequestException({
-      code: 'VALIDATION',
-      message: '대기/종료 상태의 존과 활동은 null이어야 합니다.',
-    });
-  }
   return {
     status: status as FlagLifecycle,
-    zoneId: zoneId as string | null,
-    activity: activity as FlagActivity | null,
+    ...place,
+    activity: activity as FlagActivity,
   };
 }
 
@@ -381,6 +435,7 @@ export function statusView(flag: Flag) {
     flagId: flag.id,
     status: flag.status,
     zoneId: flag.zoneId,
+    zoneLabel: flag.zoneLabel,
     activity: flag.activity,
     updatedAt: (flag.statusUpdatedAt ?? flag.createdAt).toISOString(),
   };

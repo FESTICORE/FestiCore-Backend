@@ -66,7 +66,7 @@ import {
   SOHYANG_COMMONS_CREDIT,
   SOHYANG_COMMONS_SEED,
 } from '../admin/crawl/service/sohyang-commons-profile';
-import { festivalZones } from '../../common/festival-zones';
+import { festivalZones, isDefaultZoneId } from '../../common/festival-zones';
 
 type Document = Record<string, unknown>;
 
@@ -152,7 +152,10 @@ function projectMapStages(value: unknown): Document[] {
  * 존이 없으면 null이다.
  */
 export function zoneMapVersion(pack: Document): string | null {
-  const zones = projectZones(pack.zones);
+  // 기본 존은 지도에 놓이지 않으므로 존 지도 버전에 넣지 않는다.
+  const zones = projectZones(pack.zones).filter(
+    (zone) => !isDefaultZoneId(zone.id),
+  );
   if (zones.length === 0) return null;
   const canonical = JSON.stringify({
     imageUrl: typeof pack.mapImageUrl === 'string' ? pack.mapImageUrl : null,

@@ -257,6 +257,7 @@ export class PublicLiveService {
           flagId: flag.id,
           status: flag.status,
           zoneId: flag.zoneId,
+          zoneLabel: flag.zoneLabel,
           activity: flag.activity,
           updatedAt: iso(flag.statusUpdatedAt ?? flag.updatedAt),
         })),
