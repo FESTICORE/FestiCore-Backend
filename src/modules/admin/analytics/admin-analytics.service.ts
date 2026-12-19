@@ -26,7 +26,7 @@ const sentryLevels: readonly string[] = [
 type SentryResult = {
   status: Status;
   scope: string;
-  project: 'ios' | 'backend';
+  project: 'ios' | 'android' | 'backend';
   totalEvents: number | null;
   series: Point[];
   issues: SentryIssue[];
@@ -112,6 +112,12 @@ type MixpanelEvent = {
   user: string | null;
 };
 
+const SENTRY_PROJECT_ID_KEYS = {
+  ios: 'SENTRY_IOS_PROJECT_ID',
+  android: 'SENTRY_ANDROID_PROJECT_ID',
+  backend: 'SENTRY_BACKEND_PROJECT_ID',
+} as const;
+
 @Injectable()
 export class AdminAnalyticsService {
   private readonly cache = new Map<
@@ -158,12 +164,10 @@ export class AdminAnalyticsService {
 
   sentry(
     range: AnalyticsRange,
-    project: 'ios' | 'backend',
+    project: 'ios' | 'android' | 'backend',
   ): Promise<SentryResult> {
     const environment = this.config.get<string>('ANALYTICS_ENVIRONMENT');
-    const projectId = this.config.get<string>(
-      project === 'ios' ? 'SENTRY_IOS_PROJECT_ID' : 'SENTRY_BACKEND_PROJECT_ID',
-    );
+    const projectId = this.config.get<string>(SENTRY_PROJECT_ID_KEYS[project]);
     const token = this.config.get<string>('SENTRY_ANALYTICS_READ_TOKEN');
     const scope =
       environment === 'stage' || environment === 'production'

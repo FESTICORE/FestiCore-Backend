@@ -25,6 +25,7 @@ import {
 } from './crew.entity';
 import { crewArchiveTime } from './crew-archive-time';
 import { blockedCrewMemberIds } from './crew-visibility';
+import { hasFestivalZone } from '../../common/festival-zones';
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const INVITE_MS = 48 * 60 * 60_000;
@@ -60,15 +61,6 @@ function inviteCode(): string {
     }
   }
   return result;
-}
-
-function list(value: unknown): Record<string, unknown>[] {
-  return Array.isArray(value)
-    ? value.filter(
-        (entry): entry is Record<string, unknown> =>
-          !!entry && typeof entry === 'object' && !Array.isArray(entry),
-      )
-    : [];
 }
 
 @Injectable()
@@ -192,7 +184,7 @@ export class CrewService {
 
   private async zone(festivalId: string, zoneId: string): Promise<void> {
     const festival = await this.festival(festivalId);
-    if (!list(festival.published?.zones).some((zone) => zone.id === zoneId))
+    if (!hasFestivalZone(festival.published, zoneId))
       throw new NotFoundException(
         error('ZONE_NOT_FOUND', '존을 찾을 수 없습니다.'),
       );

@@ -126,7 +126,7 @@ export function overlayPublishedImages(
     .join('|');
   const version = Number(pack.packVersion);
   const etag = fingerprint
-    ? `"${createHash('sha256').update(`${version}:${fingerprint}`).digest('hex')}"`
+    ? `"${createHash('sha256').update(`${PUBLIC_PACK_PROJECTION_VERSION}:${version}:${fingerprint}`).digest('hex')}"`
     : `"cdm${PUBLIC_PACK_PROJECTION_VERSION}-v${version}"`;
   return { document, etag };
 }

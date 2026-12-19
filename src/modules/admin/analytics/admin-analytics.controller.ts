@@ -31,7 +31,7 @@ export class AdminAnalyticsController {
   @ApiOperation({ summary: 'Sentry 오류 이벤트 및 이슈 조회' })
   @ApiQuery({ name: 'from', description: 'KST 시작 날짜 YYYY-MM-DD' })
   @ApiQuery({ name: 'to', description: 'KST 종료 날짜 YYYY-MM-DD (포함)' })
-  @ApiQuery({ name: 'project', enum: ['ios', 'backend'] })
+  @ApiQuery({ name: 'project', enum: ['ios', 'android', 'backend'] })
   @ApiResponse({
     status: 200,
     description: 'Sentry 분석 결과. 실패 시 status와 null 집계 반환',
@@ -44,8 +44,10 @@ export class AdminAnalyticsController {
     @Query('project') project?: string,
   ) {
     response.setHeader('Cache-Control', 'no-store');
-    if (project !== 'ios' && project !== 'backend')
-      throw new BadRequestException('project는 ios 또는 backend여야 합니다.');
+    if (project !== 'ios' && project !== 'android' && project !== 'backend')
+      throw new BadRequestException(
+        'project는 ios, android, backend 중 하나여야 합니다.',
+      );
     return this.analytics.sentry(parseAnalyticsRange(from, to), project);
   }
 

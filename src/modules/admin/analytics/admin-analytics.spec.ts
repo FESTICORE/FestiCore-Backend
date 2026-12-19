@@ -101,6 +101,25 @@ describe('admin analytics', () => {
     }
   });
 
+  it('android 프로젝트는 SENTRY_ANDROID_PROJECT_ID로 조회한다', async () => {
+    global.fetch = jest.fn(() =>
+      Promise.resolve(new Response(JSON.stringify({ data: [] }))),
+    ) as typeof fetch;
+    const service = new AdminAnalyticsService(
+      config({
+        ANALYTICS_ENVIRONMENT: 'production',
+        SENTRY_IOS_PROJECT_ID: '123',
+        SENTRY_ANDROID_PROJECT_ID: '456',
+        SENTRY_ANALYTICS_READ_TOKEN: 'read-token',
+      }),
+    );
+    await service.sentry(range(), 'android');
+    const calls = (global.fetch as jest.Mock).mock.calls as [URL][];
+    expect(calls.length).toBeGreaterThan(0);
+    for (const [url] of calls)
+      expect(url.searchParams.get('project')).toBe('456');
+  });
+
   it('Sentry 환경이 아직 없다는 404만 실제 0건으로 표시한다', async () => {
     global.fetch = jest.fn(() =>
       Promise.resolve(
