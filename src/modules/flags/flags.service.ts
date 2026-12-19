@@ -54,6 +54,7 @@ import {
 import { FlagPackSyncService } from './flag-pack-sync.service';
 import { SocialNotificationService } from '../notification/social-notification.service';
 import { LiveActivityService } from '../notification/live-activity.service';
+import { hasFestivalZone } from '../../common/festival-zones';
 
 const codeAlphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -1349,12 +1350,7 @@ export class FlagsService {
     if (
       patch.homeZoneId !== undefined &&
       patch.homeZoneId !== null &&
-      !(
-        Array.isArray(pack.zones) &&
-        pack.zones.some(
-          (zone) => isRecord(zone) && zone.id === patch.homeZoneId,
-        )
-      )
+      !hasFestivalZone(pack, patch.homeZoneId)
     )
       fail('ZONE_NOT_FOUND', 404, '존을 찾을 수 없습니다.');
     const sets = Array.isArray(pack.sets) ? pack.sets : [];
@@ -1426,12 +1422,7 @@ export class FlagsService {
         const festival = await manager
           .getRepository(AdminFestival)
           .findOne({ where: { id: flag.festivalId } });
-        if (
-          !Array.isArray(festival?.published?.zones) ||
-          !festival.published.zones.some(
-            (zone) => isRecord(zone) && zone.id === next.zoneId,
-          )
-        )
+        if (!hasFestivalZone(festival?.published, next.zoneId))
           fail('ZONE_NOT_FOUND', 404, '존을 찾을 수 없습니다.');
       }
       const since = new Date(Date.now() - 60_000);
@@ -1500,12 +1491,7 @@ export class FlagsService {
         const festival = await manager.getRepository(AdminFestival).findOne({
           where: { id: flag.festivalId },
         });
-        if (
-          !Array.isArray(festival?.published?.zones) ||
-          !festival.published.zones.some(
-            (zone) => isRecord(zone) && zone.id === next.zoneId,
-          )
-        ) {
+        if (!hasFestivalZone(festival?.published, next.zoneId)) {
           fail('ZONE_NOT_FOUND', 404, '존을 찾을 수 없습니다.');
         }
       }
@@ -1796,11 +1782,10 @@ export class FlagsService {
     patch: Record<string, unknown>,
   ) {
     const pack = festival.published ?? festival.draft;
-    const zones = Array.isArray(pack?.zones) ? pack.zones : [];
     const sets = Array.isArray(pack?.sets) ? pack.sets : [];
     if (
       typeof patch.homeZoneId === 'string' &&
-      !zones.some((zone) => isRecord(zone) && zone.id === patch.homeZoneId)
+      !hasFestivalZone(pack, patch.homeZoneId)
     )
       fail('ZONE_NOT_FOUND', 404, '존을 찾을 수 없습니다.');
     if (

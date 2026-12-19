@@ -66,6 +66,7 @@ import {
   SOHYANG_COMMONS_CREDIT,
   SOHYANG_COMMONS_SEED,
 } from '../admin/crawl/service/sohyang-commons-profile';
+import { festivalZones } from '../../common/festival-zones';
 
 type Document = Record<string, unknown>;
 
@@ -434,7 +435,7 @@ function projectPack(pack: Document): Document {
     }));
   result.timetableStatus =
     requiredArray(result.sets).length > 0 ? 'available' : 'pending';
-  result.zones = projectZones(pack.zones);
+  result.zones = projectZones(festivalZones(pack));
   result.mapStages = projectMapStages(pack.mapStages);
   result.mapVersion = zoneMapVersion(pack);
   result.flags = requiredArray(pack.flags)
