@@ -1,13 +1,13 @@
 # Admin analytics
 
-`GET /api/v1/admin/analytics/sentry?from=YYYY-MM-DD&to=YYYY-MM-DD&project=ios|backend`
+`GET /api/v1/admin/analytics/sentry?from=YYYY-MM-DD&to=YYYY-MM-DD&project=ios|android|backend`
 and `GET /api/v1/admin/analytics/mixpanel?from=YYYY-MM-DD&to=YYYY-MM-DD`
 require an administrator with `viewer` or higher role. Dates are inclusive KST calendar dates, limited to 31 days and today or earlier. Responses use the global `{code,data,message}` envelope.
 
 ## Configuration
 
 - `ANALYTICS_ENVIRONMENT`: `stage` or `production`; required for Sentry queries.
-- `SENTRY_IOS_PROJECT_ID`, `SENTRY_BACKEND_PROJECT_ID`: numeric Sentry project IDs.
+- `SENTRY_IOS_PROJECT_ID`, `SENTRY_ANDROID_PROJECT_ID`, `SENTRY_BACKEND_PROJECT_ID`: numeric Sentry project IDs.
 - `SENTRY_ANALYTICS_READ_TOKEN`: Sentry read token with `org:read` and `event:read` scopes. Keep separate from SDK DSNs and upload tokens.
 - `MIXPANEL_SERVICE_ACCOUNT_USERNAME`, `MIXPANEL_SERVICE_ACCOUNT_SECRET`: service account for project `4078612` in US data residency with raw event export permission (`download_events_csv`). A Consumer account cannot export events; the project role must allow this operation. The public ingestion token cannot replace service account credentials.
 
