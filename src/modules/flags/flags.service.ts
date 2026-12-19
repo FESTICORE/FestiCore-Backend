@@ -308,6 +308,7 @@ export class FlagsService {
       flagId: flag.id,
       status: 'scheduled' as const,
       zoneId: null,
+      zoneLabel: null,
       activity: null,
       updatedAt: flag.createdAt.toISOString(),
     };
@@ -1265,6 +1266,7 @@ export class FlagsService {
               homeZoneId: null,
               status: 'scheduled',
               zoneId: null,
+              zoneLabel: null,
               activity: null,
               statusUpdatedAt: null,
               statusUpdatedBy: null,
@@ -1453,6 +1455,7 @@ export class FlagsService {
         userId,
         status: flag.status,
         zoneId: flag.zoneId,
+        zoneLabel: flag.zoneLabel,
         activity: flag.activity,
       });
       await this.socialNotifications.enqueueFlagStatus(manager, flag, userId);
@@ -1511,6 +1514,7 @@ export class FlagsService {
         userId: null,
         status: flag.status,
         zoneId: flag.zoneId,
+        zoneLabel: flag.zoneLabel,
         activity: flag.activity,
       });
       const after = statusView(flag);
@@ -1949,6 +1953,7 @@ export class FlagsService {
             hidden: flag.hidden,
             status: flag.status,
             zoneId: flag.zoneId,
+            zoneLabel: flag.zoneLabel,
             activity: flag.activity,
             statusUpdatedAt: flag.statusUpdatedAt?.toISOString() ?? null,
           },
