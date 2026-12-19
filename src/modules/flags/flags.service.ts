@@ -1595,6 +1595,66 @@ export class FlagsService {
     });
   }
 
+  /**
+   * 원래 기수가 자기 깃발을 지운다. ownerId가 없으면(소유자 탈퇴) 가장 먼저 등록한 기수를 원래 기수로 본다.
+   * 팩 동기화는 깃발 행이 없으면 건너뛰므로, 먼저 비공개로 바꿔 발행 팩에서 뺀 뒤 행을 지운다.
+   */
+  async deleteFlag(id: string, userId: string) {
+    const { changed, photoKey, thumbKey } = await this.db.transaction(
+      async (manager) => {
+        const flags = manager.getRepository(Flag);
+        const flag = await flags.findOne({
+          where: { id },
+          lock: { mode: 'pessimistic_write' },
+        });
+        if (!flag)
+          throw new NotFoundException({
+            code: 'NOT_FOUND',
+            message: '깃발을 찾을 수 없습니다.',
+          });
+        const bearers = manager.getRepository(FlagBearer);
+        if (!(await bearers.exists({ where: { flagId: id, userId } })))
+          throw new ForbiddenException({
+            code: 'FLAG_NOT_BEARER',
+            message: '기수 권한이 없습니다.',
+          });
+        const ownerId =
+          flag.ownerId ??
+          (
+            await bearers.findOne({
+              where: { flagId: id },
+              order: { createdAt: 'ASC' },
+            })
+          )?.userId;
+        if (ownerId !== userId)
+          throw new ForbiddenException({
+            code: 'FLAG_NOT_OWNER',
+            message: '원래 기수만 깃발을 지울 수 있습니다.',
+          });
+        await flags.update({ id }, { visibility: 'private' });
+        const changed = await this.packSync.sync(id, manager);
+        // 초대 코드는 이 깃발에만 쓰인다. flagId만 비우면 새 깃발을 만드는 코드로 바뀌므로 지운다.
+        await manager.getRepository(FlagBearerCode).delete({ flagId: id });
+        await manager
+          .getRepository(FlagPin)
+          .update({ flagId: id }, { flagId: null });
+        await manager.getRepository(FlagFollow).delete({ flagId: id });
+        await manager.getRepository(FlagReport).delete({ flagId: id });
+        await manager.getRepository(FlagStatusEvent).delete({ flagId: id });
+        await bearers.delete({ flagId: id });
+        await flags.delete({ id });
+        await this.liveActivity.enqueueFestival(flag.festivalId, manager);
+        return { changed, photoKey: flag.photoKey, thumbKey: flag.thumbKey };
+      },
+    );
+    await this.packSync.invalidatePacks(changed);
+    await Promise.allSettled([
+      this.images.delete(photoKey),
+      this.images.delete(thumbKey),
+    ]);
+    return { flagId: id, deleted: true };
+  }
+
   async createCodes(festivalId: string, input: unknown, actor: string) {
     if (
       !isRecord(input) ||
