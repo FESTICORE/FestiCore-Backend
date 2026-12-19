@@ -265,3 +265,28 @@ describe('FlagPackSyncService', () => {
     });
   });
 });
+
+describe('FlagPackSyncService bootstrap backfill', () => {
+  it('syncs public flags missing from flag-enabled packs', async () => {
+    const query = jest
+      .fn()
+      .mockResolvedValue([{ id: 'flg_a' }, { id: 'flg_b' }]);
+    const service = new FlagPackSyncService(
+      { query } as never,
+      { invalidatePack: jest.fn() } as never,
+    );
+    const syncMany = jest.spyOn(service, 'syncMany').mockResolvedValue([]);
+    await service.onApplicationBootstrap();
+    expect(syncMany).toHaveBeenCalledWith(['flg_a', 'flg_b']);
+  });
+
+  it('skips sync when nothing is missing and never throws', async () => {
+    const service = new FlagPackSyncService(
+      { query: jest.fn().mockRejectedValue(new Error('db down')) } as never,
+      { invalidatePack: jest.fn() } as never,
+    );
+    const syncMany = jest.spyOn(service, 'syncMany');
+    await expect(service.onApplicationBootstrap()).resolves.toBeUndefined();
+    expect(syncMany).not.toHaveBeenCalled();
+  });
+});

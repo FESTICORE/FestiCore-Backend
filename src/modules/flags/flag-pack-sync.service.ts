@@ -1,4 +1,9 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  OnApplicationBootstrap,
+} from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { brotliCompressSync } from 'zlib';
 import { DataSource, EntityManager } from 'typeorm';
@@ -65,11 +70,37 @@ function replaceProfile(
 
 /** Regenerate immutable published pack versions after a flag profile changes. */
 @Injectable()
-export class FlagPackSyncService {
+export class FlagPackSyncService implements OnApplicationBootstrap {
+  private readonly logger = new Logger(FlagPackSyncService.name);
+
   constructor(
     @InjectDataSource() private readonly db: DataSource,
     private readonly cache: CacheService,
   ) {}
+
+  /** 깃발 기능이 켜진 발행 팩에 아직 없는 공개 깃발을 부팅 때 한 번 채운다. 바뀐 팩만 버전이 오른다. */
+  async onApplicationBootstrap(): Promise<void> {
+    try {
+      const rows = await this.db.query<{ id: string }[]>(
+        `SELECT flag.id FROM flags flag
+         JOIN admin_festivals festival ON festival.id = flag."festivalId"
+         WHERE flag.visibility = 'public' AND NOT flag.hidden AND NOT flag."ownerPaused"
+           AND festival.published IS NOT NULL
+           AND festival.published->>'flagsEnabled' IS DISTINCT FROM 'false'
+           AND NOT EXISTS (
+             SELECT 1 FROM jsonb_array_elements(
+               COALESCE(festival.published->'flags', '[]'::jsonb)
+             ) profile
+             WHERE profile->>'id' = flag.id
+           )`,
+      );
+      if (rows.length) await this.syncMany(rows.map((row) => row.id));
+    } catch (error) {
+      this.logger.warn(
+        `공개 깃발 팩 보정 실패: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
 
   /** detachedFrom을 주면 축제를 옮긴 깃발을 이전 축제 팩에서도 뺀다. */
   async sync(
