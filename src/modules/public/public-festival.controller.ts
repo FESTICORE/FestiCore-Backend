@@ -625,7 +625,7 @@ export class PublicFestivalController {
       id,
       tag === undefined ? undefined : Array.isArray(tag) ? tag : [tag],
     );
-    response.setHeader('Cache-Control', 'public, max-age=600');
+    response.setHeader('Cache-Control', 'public, no-cache, must-revalidate');
     this.send(response, body);
   }
 

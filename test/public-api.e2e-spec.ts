@@ -1021,7 +1021,9 @@ describe('Public festival API', () => {
       }),
     ]);
     expect(JSON.stringify(body)).not.toContain('flags/flg_12345678/one');
-    expect(response.headers['cache-control']).toBe('public, max-age=600');
+    expect(response.headers['cache-control']).toBe(
+      'public, no-cache, must-revalidate',
+    );
   });
 
   it('rejects invalid list inputs', async () => {
