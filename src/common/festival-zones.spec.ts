@@ -1,4 +1,8 @@
-import { festivalZones, hasFestivalZone } from './festival-zones';
+import {
+  festivalZones,
+  hasFestivalZone,
+  isDefaultZoneId,
+} from './festival-zones';
 
 describe('festivalZones', () => {
   it('운영자가 그린 존이 있으면 그대로 쓴다', () => {
@@ -29,5 +33,11 @@ describe('festivalZones', () => {
 
   it('팩이 아니면 빈 목록이다', () => {
     expect(festivalZones(null)).toEqual([]);
+  });
+
+  it('기본 존 ID만 기본 존으로 본다', () => {
+    expect(isDefaultZoneId('zon_stage_stg_1')).toBe(true);
+    expect(isDefaultZoneId('zon_default_food')).toBe(true);
+    expect(isDefaultZoneId('zon_rivet_front_left')).toBe(false);
   });
 });
