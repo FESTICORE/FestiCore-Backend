@@ -372,7 +372,7 @@ function draftFor(
     ...(eventPeriod ? { eventPeriod } : {}),
     thumbUrl,
     ticketLinks,
-    flagsEnabled: false,
+    flagsEnabled: true,
     stages: [],
     sets: [],
     zones: [],
