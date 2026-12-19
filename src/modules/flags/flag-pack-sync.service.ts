@@ -95,6 +95,11 @@ export class FlagPackSyncService implements OnApplicationBootstrap {
            )`,
       );
       if (rows.length) await this.syncMany(rows.map((row) => row.id));
+      // 마이그레이션이 팩을 바꿨을 수 있으니 발행 팩 캐시를 비운다.
+      const festivals = await this.db.query<{ id: string }[]>(
+        `SELECT id FROM admin_festivals WHERE published IS NOT NULL`,
+      );
+      await this.invalidatePacks(festivals.map((row) => row.id));
     } catch (error) {
       this.logger.warn(
         `공개 깃발 팩 보정 실패: ${error instanceof Error ? error.message : String(error)}`,
