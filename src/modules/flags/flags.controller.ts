@@ -745,6 +745,30 @@ export class FlagsController {
   ) {
     return this.service.removeBearer(id, user.userId, targetId);
   }
+
+  @Delete(':flagId')
+  @HttpCode(200)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: '내 깃발 삭제',
+    description:
+      '원래 기수만 깃발을 지울 수 있습니다. 소유자가 탈퇴해 원래 기수가 비면 가장 먼저 등록한 기수가 지울 수 있습니다. 기수·팔로우·대표 지정·초대 코드·상태 기록·신고를 함께 지우고 공개 목록·라이브 보드·발행 팩에서 뺍니다.',
+  })
+  @ApiResponse({
+    status: 200,
+    description: '삭제 완료',
+    schema: { example: { flagId: 'flg_abc123', deleted: true } },
+  })
+  @ApiResponse({ status: 401, description: '앱 access 토큰 없음 또는 만료' })
+  @ApiResponse({
+    status: 403,
+    description:
+      'FLAG_NOT_BEARER: 이 깃발의 기수가 아님, FLAG_NOT_OWNER: 공동 기수',
+  })
+  @ApiResponse({ status: 404, description: 'NOT_FOUND: 깃발 없음' })
+  deleteFlag(@Param('flagId') id: string, @CurrentUser() user: AuthUser) {
+    return this.service.deleteFlag(id, user.userId);
+  }
 }
 
 @ApiTags('Flag Bearer')

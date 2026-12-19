@@ -8,30 +8,31 @@
 
 ## 앱 API
 
-| 메서드 | 경로                                       | 인증           | 요청과 결과                                                               |
-| ------ | ------------------------------------------ | -------------- | ------------------------------------------------------------------------- |
-| GET    | `/api/v1/flags/blocked`                    | 앱 JWT         | 내가 차단한 사용자의 깃발 ID 목록 `{ flagIds }` (`:flagId`보다 먼저 선언) |
-| POST   | `/api/v1/flags/:flagId/block`              | 앱 JWT·약관    | 깃발의 모든 기수 차단, 200 `{ flagId, blockedFlagIds }`                   |
-| GET    | `/api/v1/flags/:flagId`                    | 선택           | 공개 프로필·상태, 로그인 시 팔로우/기수 여부                              |
-| GET    | `/api/v1/flags/:flagId/photo`              | 없음           | 공개 WebP 사진                                                            |
-| GET    | `/api/v1/flags/:flagId/thumbnail`          | 없음           | 공개 WebP 썸네일                                                          |
-| PUT    | `/api/v1/flags/:flagId/follow`             | 앱 JWT         | `Idempotency-Key` 필수, 팔로우                                            |
-| DELETE | `/api/v1/flags/:flagId/follow`             | 앱 JWT         | 팔로우 해제                                                               |
-| POST   | `/api/v1/flags/:flagId/report`             | 앱 JWT         | 신고 사유·메모, 202                                                       |
-| GET    | `/api/v1/flags/:flagId/bearer`             | 기수           | 기수 전용 상태, `no-store`                                                |
-| PATCH  | `/api/v1/flags/:flagId`                    | 기수           | 프로필 수정                                                               |
-| POST   | `/api/v1/flags/:flagId/festival-transfer`  | 원래 기수·약관 | `Idempotency-Key` 필수, 기존 깃발을 다른 발행 축제로 이동, 200            |
-| POST   | `/api/v1/flags/:flagId/status`             | 기수           | `Idempotency-Key` 필수, 현장 상태 변경                                    |
-| POST   | `/api/v1/flags/:flagId/photo`              | 기수           | multipart `photo`(JPEG/PNG/HEIC/HEIF, 최대 5MB), WebP 변환·저장           |
-| POST   | `/api/v1/flags/:flagId/co-bearers/invite`  | 소유 기수      | 공동 기수 초대                                                            |
-| DELETE | `/api/v1/flags/:flagId/co-bearers/:userId` | 소유 기수      | 공동 기수 해제, 204                                                       |
-| POST   | `/api/v1/bearer/claim`                     | 앱 JWT         | 등록 코드·`X-Device-Id`로 기수 권한 신청                                  |
-| POST   | `/api/v1/bearer/register`                  | 앱 JWT·약관    | `Idempotency-Key` 필수, 코드 없이 깃발 프로필 생성·원래 기수 등록, 201    |
-| GET    | `/api/v1/me/follows`                       | 앱 JWT         | 내 팔로우 목록, 선택 `festivalId`                                         |
-| GET    | `/api/v1/me/pinned-flag`                   | 앱 JWT         | 내 대표 깃발 ID와 상세, 없으면 200 `null`, `no-store`                     |
-| PUT    | `/api/v1/me/pinned-flag`                   | 앱 JWT         | 내 대표 깃발 지정                                                         |
-| GET    | `/api/v1/me/bearer-flags`                  | 앱 JWT         | 내가 기수인 깃발 목록, 선택 `festivalId`, `no-store`                      |
-| PUT    | `/api/v1/me/bearer-mode`                   | 앱 JWT·약관    | `{ "enabled": boolean }`, 계정 기수 모드 켜기·끄기, `{ bearerMode }`      |
+| 메서드 | 경로                                       | 인증           | 요청과 결과                                                                          |
+| ------ | ------------------------------------------ | -------------- | ------------------------------------------------------------------------------------ |
+| GET    | `/api/v1/flags/blocked`                    | 앱 JWT         | 내가 차단한 사용자의 깃발 ID 목록 `{ flagIds }` (`:flagId`보다 먼저 선언)            |
+| POST   | `/api/v1/flags/:flagId/block`              | 앱 JWT·약관    | 깃발의 모든 기수 차단, 200 `{ flagId, blockedFlagIds }`                              |
+| GET    | `/api/v1/flags/:flagId`                    | 선택           | 공개 프로필·상태, 로그인 시 팔로우/기수 여부                                         |
+| GET    | `/api/v1/flags/:flagId/photo`              | 없음           | 공개 WebP 사진                                                                       |
+| GET    | `/api/v1/flags/:flagId/thumbnail`          | 없음           | 공개 WebP 썸네일                                                                     |
+| PUT    | `/api/v1/flags/:flagId/follow`             | 앱 JWT         | `Idempotency-Key` 필수, 팔로우                                                       |
+| DELETE | `/api/v1/flags/:flagId/follow`             | 앱 JWT         | 팔로우 해제                                                                          |
+| POST   | `/api/v1/flags/:flagId/report`             | 앱 JWT         | 신고 사유·메모, 202                                                                  |
+| GET    | `/api/v1/flags/:flagId/bearer`             | 기수           | 기수 전용 상태, `no-store`                                                           |
+| PATCH  | `/api/v1/flags/:flagId`                    | 기수           | 프로필 수정                                                                          |
+| POST   | `/api/v1/flags/:flagId/festival-transfer`  | 원래 기수·약관 | `Idempotency-Key` 필수, 기존 깃발을 다른 발행 축제로 이동, 200                       |
+| POST   | `/api/v1/flags/:flagId/status`             | 기수           | `Idempotency-Key` 필수, 현장 상태 변경                                               |
+| POST   | `/api/v1/flags/:flagId/photo`              | 기수           | multipart `photo`(JPEG/PNG/HEIC/HEIF, 최대 5MB), WebP 변환·저장                      |
+| POST   | `/api/v1/flags/:flagId/co-bearers/invite`  | 소유 기수      | 공동 기수 초대                                                                       |
+| DELETE | `/api/v1/flags/:flagId/co-bearers/:userId` | 소유 기수      | 공동 기수 해제, 204                                                                  |
+| DELETE | `/api/v1/flags/:flagId`                    | 소유 기수      | 깃발 삭제. 공동 기수 403 `FLAG_NOT_OWNER`, 기수 아님 403 `FLAG_NOT_BEARER`, 없음 404 |
+| POST   | `/api/v1/bearer/claim`                     | 앱 JWT         | 등록 코드·`X-Device-Id`로 기수 권한 신청                                             |
+| POST   | `/api/v1/bearer/register`                  | 앱 JWT·약관    | `Idempotency-Key` 필수, 코드 없이 깃발 프로필 생성·원래 기수 등록, 201               |
+| GET    | `/api/v1/me/follows`                       | 앱 JWT         | 내 팔로우 목록, 선택 `festivalId`                                                    |
+| GET    | `/api/v1/me/pinned-flag`                   | 앱 JWT         | 내 대표 깃발 ID와 상세, 없으면 200 `null`, `no-store`                                |
+| PUT    | `/api/v1/me/pinned-flag`                   | 앱 JWT         | 내 대표 깃발 지정                                                                    |
+| GET    | `/api/v1/me/bearer-flags`                  | 앱 JWT         | 내가 기수인 깃발 목록, 선택 `festivalId`, `no-store`                                 |
+| PUT    | `/api/v1/me/bearer-mode`                   | 앱 JWT·약관    | `{ "enabled": boolean }`, 계정 기수 모드 켜기·끄기, `{ bearerMode }`                 |
 
 ### 사용자 차단
 
