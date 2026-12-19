@@ -4,7 +4,8 @@ import { randomBytes } from 'crypto';
 import Redis from 'ioredis';
 
 export type RedisStatus = 'up' | 'down' | 'disabled';
-export const PUBLIC_PACK_PROJECTION_VERSION = 9;
+// 10: 존이 없는 축제에 무대 · 공용 장소 기본 존을 넣는다.
+export const PUBLIC_PACK_PROJECTION_VERSION = 10;
 
 @Injectable()
 export class CacheService implements OnModuleDestroy {
