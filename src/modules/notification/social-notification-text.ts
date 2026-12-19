@@ -11,6 +11,9 @@ export function socialAlertText(
   const name =
     typeof payload.nickname === 'string' ? payload.nickname : '크루원';
   const zone = typeof payload.zoneId === 'string' ? payload.zoneId : null;
+  // 깃발은 기수가 직접 쓴 위치만 사람이 읽을 수 있는 이름이라 그 글자만 문구에 넣는다.
+  const flagPlace =
+    flag && typeof payload.zoneLabel === 'string' ? payload.zoneLabel : null;
   const rawState = flag ? payload.status : payload.state;
   const state = typeof rawState === 'string' ? rawState : '';
   const title = gather
@@ -23,7 +26,9 @@ export function socialAlertText(
   const body = gather
     ? `${name}님이 ${zone ?? '현재 위치'}에서 집결을 요청했어요.`
     : flag
-      ? `깃발 상태가 ${state}(으)로 변경됐어요.`
+      ? flagPlace
+        ? `깃발 상태가 ${state}(으)로 변경됐어요. 위치: ${flagPlace}`
+        : `깃발 상태가 ${state}(으)로 변경됐어요.`
       : dissolved
         ? '크루가 해산됐어요'
         : `${name}님의 상태가 ${state}(으)로 변경됐어요.`;

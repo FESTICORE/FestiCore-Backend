@@ -32,6 +32,9 @@ export class Flag {
     string | null;
   @Column({ type: 'varchar', length: 32, nullable: true }) zoneId!:
     string | null;
+  /** 존 목록 대신 기수가 직접 쓴 위치. zoneId와 함께 값을 갖지 않는다. */
+  @Column({ type: 'varchar', length: 40, nullable: true }) zoneLabel!:
+    string | null;
   @Column({ type: 'varchar', length: 20, default: 'scheduled' })
   status!: FlagLifecycle;
   @Column({ type: 'varchar', length: 20, nullable: true })
@@ -118,6 +121,9 @@ export class FlagStatusEvent {
   @Column({ type: 'uuid', nullable: true }) userId!: string | null;
   @Column({ type: 'varchar', length: 20 }) status!: FlagLifecycle;
   @Column({ type: 'varchar', length: 32, nullable: true }) zoneId!:
+    string | null;
+  /** 존 목록 대신 기수가 직접 쓴 위치. zoneId와 함께 값을 갖지 않는다. */
+  @Column({ type: 'varchar', length: 40, nullable: true }) zoneLabel!:
     string | null;
   @Column({ type: 'varchar', length: 20, nullable: true })
   activity!: FlagActivity | null;

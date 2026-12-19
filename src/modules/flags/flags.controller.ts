@@ -245,6 +245,7 @@ export class FlagsController {
           flagId: 'flg_123',
           status: 'scheduled',
           zoneId: null,
+          zoneLabel: null,
           activity: null,
           updatedAt: '2026-10-21T00:00:00.000Z',
         },
@@ -606,7 +607,7 @@ export class FlagsController {
   @ApiOperation({
     summary: '기수 현장 상태 변경',
     description:
-      'clientAt은 필수 ISO 날짜 시간입니다. scheduled 상태에서 zoneId+activity로 시작하거나 status=ended로 종료합니다. active/resting 상태는 허용된 상태 전이만 받습니다. ended 상태의 재시작은 restart=true와 zoneId+activity가 필요하며 KST 기준 하루 한 번입니다. 분당 12회로 제한됩니다.',
+      'clientAt은 필수 ISO 날짜 시간입니다. scheduled 상태에서 zoneId+activity로 시작하거나 status=ended로 종료합니다. active/resting 상태는 허용된 상태 전이만 받습니다. ended 상태의 재시작은 restart=true와 zoneId+activity가 필요하며 KST 기준 하루 한 번입니다. 존 목록에 맞는 위치가 없으면 zoneId 대신 zoneLabel(직접 쓴 위치)을 보냅니다. 둘을 함께 보내면 400 VALIDATION이고, zoneLabel을 저장하면 zoneId는 null, zoneId를 저장하면 zoneLabel은 null입니다. 분당 12회로 제한됩니다.',
   })
   @ApiHeader({
     name: 'Idempotency-Key',
@@ -625,6 +626,13 @@ export class FlagsController {
           description: '클라이언트 발생 시각. 서버보다 5분 넘게 미래면 거절',
         },
         zoneId: { type: 'string', description: '발행된 축제의 존 ID' },
+        zoneLabel: {
+          type: 'string',
+          minLength: 1,
+          maxLength: 20,
+          description:
+            '존 대신 직접 쓴 위치. 앞뒤 공백 제거 후 1..20자, 제어 문자 불가. zoneId와 함께 보낼 수 없음',
+        },
         activity: { type: 'string', enum: ['slam', 'sing', 'train', 'calm'] },
         status: { type: 'string', enum: ['resting', 'ended'] },
         restart: {
@@ -648,6 +656,7 @@ export class FlagsController {
         flagId: 'flg_123',
         status: 'active',
         zoneId: 'zone_a',
+        zoneLabel: null,
         activity: 'sing',
         updatedAt: '2026-10-21T00:00:00.000Z',
         updatedBy: { userId: 'usr_123', nickname: '민지' },
@@ -1016,6 +1025,7 @@ export class MyFlagsController {
             flagId: 'flg_123',
             status: 'scheduled',
             zoneId: null,
+            zoneLabel: null,
             activity: null,
             updatedAt: '2026-10-21T00:00:00.000Z',
           },
@@ -1074,6 +1084,7 @@ export class MyFlagsController {
               flagId: 'flg_123',
               status: 'scheduled',
               zoneId: null,
+              zoneLabel: null,
               activity: null,
               updatedAt: '2026-10-21T00:00:00.000Z',
             },
@@ -1172,7 +1183,7 @@ export class AdminFlagsController {
   @ApiBody({
     schema: {
       type: 'object',
-      required: ['status', 'zoneId', 'activity'],
+      required: ['status', 'activity'],
       additionalProperties: false,
       properties: {
         status: {
@@ -1182,7 +1193,16 @@ export class AdminFlagsController {
         zoneId: {
           type: 'string',
           nullable: true,
-          description: 'active/resting이면 발행된 축제의 존 ID, 나머지는 null',
+          description:
+            'active/resting이면 발행된 축제의 존 ID(zoneLabel을 보내면 생략), 나머지는 null',
+        },
+        zoneLabel: {
+          type: 'string',
+          nullable: true,
+          minLength: 1,
+          maxLength: 20,
+          description:
+            'active/resting에서 존 대신 직접 쓴 위치. zoneId와 함께 보낼 수 없음. 나머지는 생략 또는 null',
         },
         activity: {
           type: 'string',
@@ -1202,6 +1222,7 @@ export class AdminFlagsController {
         flagId: 'flg_1234567890',
         status: 'active',
         zoneId: 'zone_main',
+        zoneLabel: null,
         activity: 'sing',
         updatedAt: '2026-10-21T00:00:00.000Z',
       },
@@ -1405,6 +1426,7 @@ export class AdminFlagsController {
           flagId: 'flg_1234567890',
           status: 'scheduled',
           zoneId: null,
+          zoneLabel: null,
           activity: null,
           updatedAt: '2026-11-08T00:00:00.000Z',
         },
@@ -1528,6 +1550,7 @@ export class AdminFlagsController {
             hidden: false,
             status: 'active',
             zoneId: 'zon_front',
+            zoneLabel: null,
             activity: 'slam',
             statusUpdatedAt: '2026-10-21T12:00:00.000Z',
           },

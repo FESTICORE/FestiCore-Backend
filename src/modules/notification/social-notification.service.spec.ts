@@ -267,6 +267,38 @@ describe('SocialNotificationService', () => {
       ]);
     });
 
+    it('puts the written flag place into the status text and payload', async () => {
+      const { service } = setup();
+      const query = jest.fn((sql: string) =>
+        Promise.resolve(
+          sql.startsWith('SELECT "userId" FROM "flag_follows"')
+            ? [{ userId: followerId }]
+            : [],
+        ),
+      );
+      await service.enqueueFlagStatus(
+        { query } as never,
+        {
+          id: 'flag_123',
+          festivalId: 'fst_2026',
+          visibility: 'public',
+          hidden: false,
+          status: 'active',
+          zoneId: null,
+          zoneLabel: '매표소 앞',
+          activity: 'sing',
+        } as never,
+        actorUserId,
+      );
+      expect(inboxCall(query)![1][4]).toBe(
+        '깃발 상태가 active(으)로 변경됐어요. 위치: 매표소 앞',
+      );
+      const delivery = query.mock.calls.find(([sql]) =>
+        String(sql).includes('INSERT INTO "social_notification_deliveries"'),
+      ) as unknown as [string, unknown[]];
+      expect(JSON.stringify(delivery[1])).toContain('매표소 앞');
+    });
+
     it('keeps the status push queue when the inbox write fails', async () => {
       const { service } = setup();
       const query = jest.fn((sql: string) =>

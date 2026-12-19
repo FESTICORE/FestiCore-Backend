@@ -42,6 +42,7 @@ function input(): LiveActivityContentInput {
         hidden: false,
         ownerPaused: false,
         zoneId: 'zone_a',
+        zoneLabel: null,
         activity: 'sing',
       },
     ],
@@ -89,6 +90,7 @@ describe('buildLiveActivityContentState', () => {
       name: '호락호락',
       status: 'active',
       zoneId: 'zone_a',
+      zoneLabel: null,
       activity: 'sing',
     });
     expect(state.crewSummary).toEqual({

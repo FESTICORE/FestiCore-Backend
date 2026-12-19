@@ -17,6 +17,7 @@ export interface LiveActivityFlag {
   hidden: boolean;
   ownerPaused: boolean;
   zoneId: string | null;
+  zoneLabel: string | null;
   activity: string | null;
 }
 
@@ -74,6 +75,8 @@ export type LiveActivityContentState = {
     name: string;
     status: 'active' | 'resting';
     zoneId: string | null;
+    /** 존 대신 기수가 직접 쓴 위치. 있으면 앱이 존 이름 대신 그대로 보여 준다. */
+    zoneLabel: string | null;
     activity: string | null;
   } | null;
   crewSummary: {
@@ -193,6 +196,7 @@ export function buildLiveActivityContentState(
           name: pinned.name,
           status: pinned.status as 'active' | 'resting',
           zoneId: pinned.zoneId,
+          zoneLabel: pinned.zoneLabel,
           activity: pinned.activity,
         }
       : null,
