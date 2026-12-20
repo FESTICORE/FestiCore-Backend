@@ -213,17 +213,21 @@ export class MetricsService {
       throw new BadRequestException('festivalId가 필요합니다.');
     const [festival]: { firstStart: string | null; lastEnd: string | null }[] =
       await this.db.query(
-        // 공연 시각 없이 날짜만 발행한 축제는 첫날 0시~마지막 날 다음 0시(한국 시간)로 본다.
+        // 공연 시각이 없으면 공연일 날짜, 공연일도 없으면 행사 기간(eventPeriod)의 첫날 0시~마지막 날 다음 0시(한국 시간)로 본다.
         `SELECT COALESCE("published"->'days'->0->>'startsAt',
-                (("published"->'days'->0->>'date') || 'T00:00:00+09:00')) AS "firstStart",
+                "published"->'days'->0->>'date',
+                "published"->'eventPeriod'->>'firstDate') AS "firstStart",
               COALESCE("published"->'days'->-1->>'endsAt',
-                to_char((("published"->'days'->-1->>'date')::date + 1), 'YYYY-MM-DD') || 'T00:00:00+09:00') AS "lastEnd"
+                "published"->'days'->-1->>'date',
+                "published"->'eventPeriod'->>'lastDate') AS "lastEnd"
        FROM "admin_festivals" WHERE "id" = $1 AND "published" IS NOT NULL`,
         [festivalId],
       );
     if (!festival) throw new NotFoundException('발행된 축제가 없습니다.');
     if (!festival.firstStart || !festival.lastEnd)
       throw new BadRequestException('축제 기간이 설정되지 않았습니다.');
+    festival.firstStart = kstDayBoundary(festival.firstStart, 0);
+    festival.lastEnd = kstDayBoundary(festival.lastEnd, 1);
     const range = validateRange(festivalId, from, to, bucket, {
       from: festival.firstStart,
       to: festival.lastEnd,
@@ -296,4 +300,13 @@ export class MetricsService {
       })),
     };
   }
+}
+
+/** 날짜만 있는 값(YYYY-MM-DD)은 그날(+offset일) 0시 한국 시간으로 바꾼다. 시각이 있으면 그대로 둔다. */
+export function kstDayBoundary(value: string, offsetDays: number): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  const day = new Date(
+    Date.parse(`${value}T00:00:00Z`) + offsetDays * 86_400_000,
+  );
+  return `${day.toISOString().slice(0, 10)}T00:00:00+09:00`;
 }
