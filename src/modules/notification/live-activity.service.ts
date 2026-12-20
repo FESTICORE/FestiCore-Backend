@@ -564,10 +564,13 @@ export class LiveActivityService implements OnModuleInit, OnModuleDestroy {
               target.apnsEnvironment,
               state,
             )
-          : await this.apns.sendLiveActivityUpdate(
+          : // 우선순위 5는 저전력 모드에서 미뤄져 무대가 바뀌어도 잠금화면이 그대로 남는다.
+            // shortcut: 깃발 이벤트 갱신도 10으로 보낸다. 예산 초과로 지연되면 경계 갱신만 10으로 나눈다.
+            await this.apns.sendLiveActivityUpdate(
               target.liveActivityPushToken,
               target.apnsEnvironment,
               state,
+              '10',
             );
       } catch {
         await this.retryOrFail(manager, job, 'APNS_ERROR');
