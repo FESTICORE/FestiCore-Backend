@@ -1,6 +1,7 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import {
+  kstDayBoundary,
   MetricsService,
   validateEvents,
   validateRange,
@@ -169,6 +170,16 @@ describe('MetricsService', () => {
     query.mockResolvedValueOnce([]);
     await expect(service.report('fst_missing')).rejects.toThrow(
       NotFoundException,
+    );
+  });
+});
+
+describe('kstDayBoundary', () => {
+  it('날짜만 있으면 그날(+offset일) 0시 한국 시간으로 바꾸고 시각이 있으면 그대로 둔다', () => {
+    expect(kstDayBoundary('2026-12-18', 0)).toBe('2026-12-18T00:00:00+09:00');
+    expect(kstDayBoundary('2026-12-31', 1)).toBe('2027-01-01T00:00:00+09:00');
+    expect(kstDayBoundary('2026-12-20T22:00:00+09:00', 1)).toBe(
+      '2026-12-20T22:00:00+09:00',
     );
   });
 });
