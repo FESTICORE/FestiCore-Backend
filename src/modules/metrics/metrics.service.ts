@@ -213,8 +213,11 @@ export class MetricsService {
       throw new BadRequestException('festivalId가 필요합니다.');
     const [festival]: { firstStart: string | null; lastEnd: string | null }[] =
       await this.db.query(
-        `SELECT "published"->'days'->0->>'startsAt' AS "firstStart",
-              "published"->'days'->-1->>'endsAt' AS "lastEnd"
+        // 공연 시각 없이 날짜만 발행한 축제는 첫날 0시~마지막 날 다음 0시(한국 시간)로 본다.
+        `SELECT COALESCE("published"->'days'->0->>'startsAt',
+                (("published"->'days'->0->>'date') || 'T00:00:00+09:00')) AS "firstStart",
+              COALESCE("published"->'days'->-1->>'endsAt',
+                to_char((("published"->'days'->-1->>'date')::date + 1), 'YYYY-MM-DD') || 'T00:00:00+09:00') AS "lastEnd"
        FROM "admin_festivals" WHERE "id" = $1 AND "published" IS NOT NULL`,
         [festivalId],
       );
