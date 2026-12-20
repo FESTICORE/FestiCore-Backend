@@ -301,6 +301,7 @@ describe('LiveActivityService durable queue', () => {
         pinnedFlag: null,
         crewSummary: null,
       }),
+      '10',
     );
     const finish = query.mock.calls.at(-1);
     expect(finish?.[1]?.[3]).toBe('pending');
