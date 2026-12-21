@@ -607,7 +607,7 @@ export class FlagsController {
   @ApiOperation({
     summary: '기수 현장 상태 변경',
     description:
-      'clientAt은 필수 ISO 날짜 시간입니다. scheduled 상태에서 zoneId+activity로 시작하거나 status=ended로 종료합니다. active/resting 상태는 허용된 상태 전이만 받습니다. ended 상태의 재시작은 restart=true와 zoneId+activity가 필요하며 KST 기준 하루 한 번입니다. 존 목록에 맞는 위치가 없으면 zoneId 대신 zoneLabel(직접 쓴 위치)을 보냅니다. 둘을 함께 보내면 400 VALIDATION이고, zoneLabel을 저장하면 zoneId는 null, zoneId를 저장하면 zoneLabel은 null입니다. 분당 12회로 제한됩니다.',
+      'clientAt은 필수 ISO 날짜 시간입니다. scheduled 상태에서 activity로 시작(위치 선택)하거나 status=ended로 종료합니다. active/resting 상태는 허용된 상태 전이만 받습니다. ended 상태의 재시작은 restart=true와 activity가 필요하며(위치 선택) KST 기준 하루 한 번입니다. 존 목록에 맞는 위치가 없으면 zoneId 대신 zoneLabel(직접 쓴 위치)을 보냅니다. 둘을 함께 보내면 400 VALIDATION이고, zoneLabel을 저장하면 zoneId는 null, zoneId를 저장하면 zoneLabel은 null입니다. 분당 12회로 제한됩니다.',
   })
   @ApiHeader({
     name: 'Idempotency-Key',

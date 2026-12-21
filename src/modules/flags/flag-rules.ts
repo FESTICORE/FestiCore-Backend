@@ -274,13 +274,10 @@ export function nextStatus(
       next = 'ended';
       nextActivity = null;
       nextPlace = { zoneId: null, zoneLabel: null };
-    } else if (
-      place !== undefined &&
-      activity !== undefined &&
-      status === undefined
-    ) {
+    } else if (activity !== undefined && status === undefined) {
+      // 존 없이 활동만 골라도 바로 진행 중으로 올린다. 위치는 나중에 보낼 수 있다.
       next = 'active';
-      nextPlace = place;
+      nextPlace = place ?? { zoneId: null, zoneLabel: null };
       nextActivity = activity as FlagActivity;
     } else reject();
   } else if (flag.status === 'active') {
@@ -327,7 +324,6 @@ export function nextStatus(
     if (
       restartDate === today ||
       restart !== true ||
-      !place ||
       !activity ||
       status !== undefined
     )
@@ -336,7 +332,7 @@ export function nextStatus(
         message: '하루 한 번만 확인 후 재시작할 수 있습니다.',
       });
     next = 'active';
-    nextPlace = place;
+    nextPlace = place ?? { zoneId: null, zoneLabel: null };
     nextActivity = activity as FlagActivity;
     restartDate = today;
   }

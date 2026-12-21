@@ -106,6 +106,11 @@
   `flag_bearer_codes`에 그 깃발·원래 기수(`flagId`, `usedBy`=`ownerId`)의 코드가 없는 깃발로 구분할 수 있어 새 컬럼과
   마이그레이션은 두지 않았다. 공동 기수 초대 코드는 원래 기수가 쓰지 않으므로 구분에 영향을 주지 않는다.
 
+### 존 없는 시작
+
+- `scheduled`에서 `activity`만 보내도 `active`로 시작하고 `zoneId`는 `null`이다. `zoneId`를 함께 보내면 그 존으로 시작한다.
+- `ended`의 재시작(`restart=true`)도 `activity`만 있으면 되고 `zoneId`는 선택이다. 존은 시작 뒤 따로 보낼 수 있다.
+
 ### 상태 변경의 오래됨 판단
 
 - `POST /flags/:flagId/status`는 `clientAt`이 마지막으로 반영한 기수 변경의 `clientAt`(`flags."statusClientAt"`)보다
