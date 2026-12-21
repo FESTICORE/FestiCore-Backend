@@ -164,6 +164,22 @@ describe('Public festival API', () => {
   const published = { id: pack.id, published: pack, publishedVersion: 7 };
 
   beforeAll(async () => {
+    // 픽스처 공연일(2026-11-20)이 목록의 30일 보관 기간을 넘지 않게 현재 날짜만 고정한다. 타이머는 실제로 둔다.
+    jest.useFakeTimers({
+      now: new Date('2026-12-20T12:00:00+09:00'),
+      doNotFake: [
+        'hrtime',
+        'nextTick',
+        'performance',
+        'queueMicrotask',
+        'setImmediate',
+        'clearImmediate',
+        'setInterval',
+        'clearInterval',
+        'setTimeout',
+        'clearTimeout',
+      ],
+    });
     queryBuilder.getMany.mockResolvedValue([published]);
     repo.findOne.mockImplementation(({ where }: { where: { id: string } }) =>
       Promise.resolve(where.id === pack.id ? published : null),
@@ -210,6 +226,7 @@ describe('Public festival API', () => {
 
   afterAll(async () => {
     await app.close();
+    jest.useRealTimers();
   });
 
   beforeEach(() => {
