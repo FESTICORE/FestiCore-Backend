@@ -43,11 +43,18 @@ describe('Flag status rules', () => {
     expect(bearerStatusView(forced, undefined).updatedBy).toBeNull();
   });
 
-  it('requires zone and activity for first update', () => {
-    expect(() =>
+  it('starts with activity alone or with zone and activity', () => {
+    expect(
       nextStatus(
         flag('scheduled'),
         { activity: 'slam', clientAt: now.toISOString() },
+        now,
+      ),
+    ).toMatchObject({ status: 'active', zoneId: null, activity: 'slam' });
+    expect(() =>
+      nextStatus(
+        flag('scheduled'),
+        { zoneId: 'zon_a', clientAt: now.toISOString() },
         now,
       ),
     ).toThrow(ConflictException);
