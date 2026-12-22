@@ -219,3 +219,25 @@ describe('Countdown Fantasy overnight timetable', () => {
     expect(draft.sets).toHaveLength(31);
   });
 });
+
+describe('Daegu Hiphop Festival timetable', () => {
+  it('reads both official days with the stated set lengths', () => {
+    const file = parseReviewedTimetable(
+      readFileSync(
+        resolve('.spec/data/daegu-hiphop-2026-timetable.tsv'),
+        'utf8',
+      ),
+    )!;
+    expect(file.days.map((day) => [day.date, day.sets.length])).toEqual([
+      ['2026-12-25', 17],
+      ['2026-12-26', 16],
+    ]);
+    expect(file.days[1].sets).toContainEqual({
+      artist: '식케이 (Sik-K)',
+      date: '2026-12-26',
+      stageName: 'EXCO 동관',
+      startsAt: '2026-12-26T21:20:00+09:00',
+      endsAt: '2026-12-26T22:20:00+09:00',
+    });
+  });
+});
