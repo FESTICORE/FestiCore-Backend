@@ -79,6 +79,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
           'warnings',
           'retryAfter',
           'remainingAttempts',
+          'festivalId',
         ]) {
           if (key in fields) details[key] = fields[key];
         }

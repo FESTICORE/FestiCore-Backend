@@ -79,6 +79,7 @@ describe('관리자 깃발 생성·편집', () => {
         return Promise.resolve(saved);
       }),
       findOne: jest.fn().mockResolvedValue(options.flag ?? null),
+      find: jest.fn().mockResolvedValue(options.flag ? [options.flag] : []),
     };
     const manager = {
       getRepository: jest.fn((entity: unknown) => {
@@ -103,6 +104,7 @@ describe('관리자 깃발 생성·편집', () => {
     } as unknown as AdminAuditService);
     Reflect.set(service, 'packSync', {
       sync,
+      syncMany: sync,
       invalidatePacks,
     } as unknown as FlagPackSyncService);
     Reflect.set(service, 'config', { get: () => undefined });
@@ -228,7 +230,7 @@ describe('관리자 깃발 생성·편집', () => {
       before: { plan: ['set_1'], planVisible: true },
       after: { plan: ['set_1', 'set_2'], planVisible: false },
     });
-    expect(sync).toHaveBeenCalledWith('flg_1', manager);
+    expect(sync).toHaveBeenCalledWith(['flg_1'], manager);
     expect(result).toMatchObject({
       plan: ['set_1', 'set_2'],
       planVisible: false,

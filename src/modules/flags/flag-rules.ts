@@ -449,3 +449,18 @@ export function bearerStatusView(
       : null,
   };
 }
+
+/**
+ * $1 깃발들이 속한 묶음을 (묶음, 원래 기수)별로 나눈다. 원래 기수가 없는 행은 혼자 묶음이 된다.
+ * 한 묶음의 festivalId는 서로 달라 (groupId, festivalId) 유니크와 충돌하지 않는다.
+ */
+export const SPLIT_FLAG_GROUPS_SQL = `
+  UPDATE "flags" f SET "groupId" = split."groupId" FROM (
+    SELECT "id", min("id") OVER (
+      PARTITION BY "groupId", COALESCE("ownerId"::text, "id")
+    ) AS "groupId" FROM "flags"
+    WHERE "groupId" IN (
+      SELECT "groupId" FROM "flags" WHERE "id" = ANY($1::varchar[])
+    )
+  ) split
+  WHERE f."id" = split."id" AND f."groupId" <> split."groupId"`;

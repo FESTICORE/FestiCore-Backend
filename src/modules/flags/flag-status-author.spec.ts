@@ -87,6 +87,7 @@ describe('깃발 상태를 바꾼 기수', () => {
       findOne: jest.fn().mockResolvedValue(flag),
     });
     Reflect.set(service, 'festivals', {
+      find: jest.fn().mockResolvedValue([]),
       findOne: jest.fn().mockResolvedValue({ published: { zones: [] } }),
     });
     Reflect.set(service, 'bearers', {

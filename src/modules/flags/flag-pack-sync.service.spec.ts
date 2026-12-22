@@ -146,7 +146,7 @@ describe('FlagPackSyncService', () => {
     flag.festivalId = target.id;
     await expect(
       service.sync(flag.id, manager as unknown as EntityManager, base.id),
-    ).resolves.toEqual([target.id, base.id]);
+    ).resolves.toEqual([base.id, target.id]); // 잠금 순서(축제 ID)
     expect(
       (festival.published?.flags as { id: string }[]).map((item) => item.id),
     ).toEqual([secondFlag.id]);

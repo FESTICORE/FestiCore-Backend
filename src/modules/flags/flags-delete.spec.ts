@@ -59,6 +59,7 @@ describe('FlagsService.deleteFlag', () => {
       return Promise.resolve({ affected: 1 });
     });
   const flagRepo = {
+    find: jest.fn(() => Promise.resolve(flag ? [{ ...flag }] : [])),
     findOne: jest.fn(() => Promise.resolve(flag && { ...flag })),
     update: jest.fn((_: unknown, patch: Partial<Flag>) => {
       if (flag) Object.assign(flag, patch);
@@ -106,7 +107,10 @@ describe('FlagsService.deleteFlag', () => {
     ],
     [AdminFestivalVersion, { save: jest.fn().mockResolvedValue(undefined) }],
   ]);
-  const manager = { getRepository: (entity: unknown) => repos.get(entity) };
+  const manager = {
+    query: jest.fn().mockResolvedValue([{ id: 'user' }]),
+    getRepository: (entity: unknown) => repos.get(entity),
+  };
   const db = {
     transaction: jest.fn((work: (m: typeof manager) => Promise<unknown>) =>
       work(manager),
@@ -124,7 +128,7 @@ describe('FlagsService.deleteFlag', () => {
   const service = new FlagsService(
     db as unknown as DataSource,
     {} as ConfigService,
-    {} as Repository<Flag>,
+    { exists: () => Promise.resolve(false) } as unknown as Repository<Flag>,
     {} as Repository<FlagFollow>,
     {} as Repository<FlagPin>,
     {} as Repository<FlagBearer>,

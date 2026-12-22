@@ -446,6 +446,29 @@ describe('Flags HTTP authorization (e2e)', () => {
     );
   });
 
+  it('페스티벌 추가·제외와 상태 변경은 약관 미동의면 403이고 추가 키는 128자까지다', async () => {
+    const token = await accessToken();
+    acceptedTerms = false;
+    for (const call of [
+      request(server).post('/api/v1/flags/flag-1/festivals'),
+      request(server).delete('/api/v1/flags/flag-1/festivals/fst-1'),
+      request(server).post('/api/v1/flags/flag-1/status'),
+    ]) {
+      const denied = await call
+        .set('Authorization', `Bearer ${token}`)
+        .set('Idempotency-Key', 'key-1')
+        .expect(403);
+      expect((denied.body as { code: string }).code).toBe('TERMS_REQUIRED');
+    }
+    acceptedTerms = true;
+    await request(server)
+      .post('/api/v1/flags/flag-1/festivals')
+      .set('Authorization', `Bearer ${token}`)
+      .set('Idempotency-Key', 'k'.repeat(129))
+      .send({ festivalIds: ['fst-1'] })
+      .expect(400);
+  });
+
   it('기수 모드 변경은 enabled boolean 하나만 받고 다른 필드·빈 본문은 400이다', async () => {
     const token = await accessToken();
     await request(server)

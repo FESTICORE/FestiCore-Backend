@@ -282,8 +282,9 @@ export class ImageStorageService {
     }
   }
 
-  async readFlagPhoto(flagId: string, key: string): Promise<Buffer> {
-    if (!key.startsWith(`flags/${flagId}/`) || !key.endsWith('.webp'))
+  /** 묶음 깃발은 처음 올린 행의 경로를 함께 쓰므로 깃발 ID는 대조하지 않는다. */
+  async readFlagPhoto(key: string): Promise<Buffer> {
+    if (!/^flags\/[^/.]+\/[^/.]+\/(photo|thumbnail)\.webp$/.test(key))
       throw new BadRequestException('잘못된 사진 키입니다.');
     return this.read(key);
   }
