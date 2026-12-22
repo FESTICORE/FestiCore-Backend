@@ -140,6 +140,7 @@ export async function seedDevFlags(
       await flags.save(
         flags.create({
           id: seed.id,
+          groupId: seed.id,
           festivalId: festival.id,
           name: seed.name,
           visibility: 'public',

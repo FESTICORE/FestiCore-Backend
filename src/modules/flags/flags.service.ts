@@ -16,7 +16,7 @@ import {
   createHmac,
   randomBytes,
 } from 'crypto';
-import { DataSource, EntityManager, In, IsNull, Repository } from 'typeorm';
+import { DataSource, EntityManager, In, Not, Repository } from 'typeorm';
 import { FLAG_BLOCKED_FOR_VIEWER } from './flag-block-visibility';
 import { AdminFestival } from '../admin/festival/festival.entity';
 import { AdminAuditService } from '../admin/audit/admin-audit.service';
@@ -55,6 +55,7 @@ import { FlagPackSyncService } from './flag-pack-sync.service';
 import { SocialNotificationService } from '../notification/social-notification.service';
 import { LiveActivityService } from '../notification/live-activity.service';
 import { hasFestivalZone } from '../../common/festival-zones';
+import { crewArchiveTime } from '../crews/crew-archive-time';
 
 const codeAlphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -67,8 +68,69 @@ function newCode(): string {
     (byte) => codeAlphabet[byte % codeAlphabet.length],
   ).join('');
 }
+/** 이름·소개·태그·사진은 묶음 공통이다. 나머지 필드는 페스티벌 행마다 따로다. */
+const sharedProfileKeys = ['name', 'bio', 'tags', 'photoUrl', 'thumbUrl'];
+function sharedFields(patch: Record<string, unknown>) {
+  return Object.fromEntries(
+    Object.entries(patch).filter(([key]) => sharedProfileKeys.includes(key)),
+  );
+}
+
+/** 묶음 조건. 원래 기수가 다르거나 없는 행에는 묶음 작업이 번지지 않는다. */
+function groupWhere(flag: Flag) {
+  return flag.groupId && flag.ownerId
+    ? { groupId: flag.groupId, ownerId: flag.ownerId }
+    : { id: flag.id };
+}
+
+function festivalIdList(value: unknown, min: number, max: number): string[] {
+  if (
+    !Array.isArray(value) ||
+    value.length < min ||
+    value.length > max ||
+    !value.every((id) => typeof id === 'string' && id) ||
+    new Set(value).size !== value.length
+  )
+    throw new BadRequestException({
+      code: 'VALIDATION',
+      message: `페스티벌 ID는 중복 없이 ${min}~${max}개여야 합니다.`,
+    });
+  return value as string[];
+}
+
+function festivalDates(festival: AdminFestival | undefined) {
+  const pack = festival?.published ?? festival?.draft;
+  const days = (Array.isArray(pack?.days) ? pack.days : []).filter(isRecord);
+  const period = isRecord(pack?.eventPeriod) ? pack.eventPeriod : {};
+  const dates = days
+    .map((day) => day.date)
+    .filter((date): date is string => typeof date === 'string')
+    .sort();
+  const date = (value: unknown) => (typeof value === 'string' ? value : null);
+  return {
+    name: typeof pack?.name === 'string' ? pack.name : '',
+    startDate: dates[0] ?? date(period.firstDate),
+    endDate: dates.at(-1) ?? date(period.lastDate),
+  };
+}
+
+function festivalEnded(festival: AdminFestival): boolean {
+  const days = festival.published?.days;
+  const { endDate } = festivalDates(festival);
+  return (
+    Date.now() >=
+    crewArchiveTime(
+      Array.isArray(days) && days.length
+        ? days
+        : endDate
+          ? [{ endsAt: `${endDate}T23:59:59+09:00` }]
+          : [],
+    )
+  );
+}
+
 /** 동시 요청이 사전 확인을 함께 통과하면 고유 인덱스가 막는다. 그 오류를 기존 409 코드로 바꾼다. */
-function uniqueConflict(cause: unknown): unknown {
+function uniqueConflict(cause: unknown, festivalId?: string): unknown {
   if (cause instanceof HttpException) return cause;
   const constraint =
     (cause as { code?: string; constraint?: string }).code === '23505'
@@ -78,11 +140,16 @@ function uniqueConflict(cause: unknown): unknown {
     return new ConflictException({
       code: 'FLAG_NAME_TAKEN',
       message: '이미 사용 중인 깃발 이름입니다.',
+      festivalId,
     });
-  if (constraint === 'IDX_flag_bearers_user_festival')
+  if (
+    constraint === 'IDX_flag_bearers_user_festival' ||
+    constraint === 'IDX_flags_group_festival'
+  )
     return new ConflictException({
       code: 'BEARER_LIMIT',
       message: '페스티벌당 한 깃발만 맡을 수 있습니다.',
+      festivalId,
     });
   return cause;
 }
@@ -182,13 +249,22 @@ export class FlagsService {
       throw new BadRequestException('photo 파일이 필요합니다.');
     const processed = await prepareFlagPhoto(file.buffer, file.mimetype);
     const saved = await this.images.saveFlagPhoto(id, processed);
+    let replaced: { ids: string[]; keys: (string | null)[] };
     try {
-      const result = await this.flags.update(
-        { id, photoKey: flag.photoKey === null ? IsNull() : flag.photoKey },
-        { photoKey: saved.photoKey, thumbKey: saved.thumbKey },
-      );
-      if (!result.affected)
-        throw new ConflictException('사진이 동시에 변경됐습니다.');
+      replaced = await this.db.transaction(async (manager) => {
+        const group = await this.lockGroup(manager, id);
+        if (!group || group.flag.photoKey !== flag.photoKey)
+          throw new ConflictException('사진이 동시에 변경됐습니다.');
+        this.assertSharedEditor(group, userId);
+        await manager.getRepository(Flag).update(groupWhere(group.flag), {
+          photoKey: saved.photoKey,
+          thumbKey: saved.thumbKey,
+        });
+        return {
+          ids: group.rows.map((row) => row.id),
+          keys: group.rows.flatMap((row) => [row.photoKey, row.thumbKey]),
+        };
+      });
     } catch (error) {
       await Promise.allSettled([
         this.images.delete(saved.photoKey),
@@ -196,11 +272,8 @@ export class FlagsService {
       ]);
       throw error;
     }
-    await Promise.allSettled([
-      this.images.delete(flag.photoKey),
-      this.images.delete(flag.thumbKey),
-    ]);
-    await this.packSync.sync(id);
+    await this.releaseImages(replaced.keys);
+    await this.packSync.syncMany(replaced.ids);
     return {
       photoUrl: this.photoUrl(id, 'photo'),
       thumbUrl: this.photoUrl(id, 'thumbnail'),
@@ -216,7 +289,114 @@ export class FlagsService {
       throw new NotFoundException('사진을 찾을 수 없습니다.');
     const key = size === 'photo' ? flag.photoKey : flag.thumbKey;
     if (!key) throw new NotFoundException('사진을 찾을 수 없습니다.');
-    return this.images.readFlagPhoto(id, key);
+    return this.images.readFlagPhoto(key);
+  }
+
+  /**
+   * 묶음 행을 id 순서로 잠그고 다시 읽는다. 행을 더하는 쪽도 기존 행을 먼저 잠그므로
+   * 잠금 뒤에 읽은 목록에는 기다리는 동안 추가된 행도 들어온다.
+   */
+  private async lockGroup(manager: EntityManager, id: string) {
+    const flags = manager.getRepository(Flag);
+    const target = await flags.findOne({ where: { id } });
+    if (!target) return null;
+    await flags.find({
+      where: groupWhere(target),
+      order: { id: 'ASC' },
+      lock: { mode: 'pessimistic_write' },
+    });
+    const rows = await flags.find({
+      where: groupWhere(target),
+      order: { id: 'ASC' },
+    });
+    const flag = rows.find((row) => row.id === id);
+    return flag ? { flag, rows } : null;
+  }
+
+  /**
+   * 잠근 묶음의 다른 행에 공통 필드를 반영한다. 같은 행을 한 트랜잭션에서 두 번 고치면
+   * PostgreSQL이 FK를 다시 검사하며 소유자 행을 잠가, 사용자 행을 먼저 잠근 묶음 작업과 교착한다.
+   */
+  private async updateSiblings(
+    flags: Repository<Flag>,
+    rows: Flag[],
+    id: string,
+    shared: Record<string, unknown>,
+  ) {
+    const others = rows.map((row) => row.id).filter((other) => other !== id);
+    if (others.length && Object.keys(shared).length)
+      await flags.update({ id: In(others) }, shared);
+  }
+
+  /** 페스티벌이 둘 이상인 묶음의 공통 프로필·사진은 원래 기수만 바꾼다. */
+  private assertSharedEditor(
+    group: { flag: Flag; rows: Flag[] },
+    userId: string,
+  ) {
+    if (group.rows.length > 1 && group.flag.ownerId !== userId)
+      throw new ForbiddenException({
+        code: 'FLAG_NOT_OWNER',
+        message: '원래 기수만 이름·소개·태그·사진을 바꿀 수 있습니다.',
+      });
+  }
+
+  /** 묶음은 사진 파일을 함께 쓴다. 어떤 행도 가리키지 않는 키만 지운다. */
+  private async releaseImages(keys: (string | null)[]) {
+    await Promise.allSettled(
+      [...new Set(keys)].map(async (key) => {
+        if (
+          key &&
+          !(await this.flags.exists({
+            where: [{ photoKey: key }, { thumbKey: key }],
+          }))
+        )
+          await this.images.delete(key);
+      }),
+    );
+  }
+
+  /** 응답에 붙이는 묶음 정보. publicOnly면 누구나 볼 수 있는 페스티벌만 담는다. */
+  private async groupView(flag: Flag, publicOnly = false) {
+    const rows =
+      flag.groupId && flag.ownerId
+        ? await this.flags.find({ where: groupWhere(flag) })
+        : [flag];
+    const festivals = await this.festivals.find({
+      where: { id: In(rows.map((row) => row.festivalId)) },
+    });
+    const byId = new Map(festivals.map((row) => [row.id, row]));
+    let groupFollowerCount = flag.followerCount;
+    if (rows.length > 1) {
+      const [counted] = await this.db.query<{ count: number }[]>(
+        `SELECT COUNT(DISTINCT "userId")::int AS "count" FROM "flag_follows"
+         WHERE "flagId" = ANY($1::varchar[])`,
+        [rows.map((row) => row.id)],
+      );
+      groupFollowerCount = counted.count;
+    }
+    return {
+      groupId: flag.groupId ?? flag.id,
+      groupFollowerCount,
+      festivals: rows
+        .filter(
+          (row) =>
+            !publicOnly ||
+            (byId.get(row.festivalId)?.published &&
+              row.visibility === 'public' &&
+              !row.hidden &&
+              !row.ownerPaused),
+        )
+        .map((row) => ({
+          festivalId: row.festivalId,
+          flagId: row.id,
+          ...festivalDates(byId.get(row.festivalId)),
+        }))
+        .sort(
+          (a, b) =>
+            (a.startDate ?? '9999').localeCompare(b.startDate ?? '9999') ||
+            a.festivalId.localeCompare(b.festivalId),
+        ),
+    };
   }
 
   private async replay(
@@ -405,6 +585,7 @@ export class FlagsService {
       : null;
     return {
       ...this.profile(flag),
+      ...(await this.groupView(flag, true)),
       status: this.publicStatusView(flag, bearer),
       isFollowing: follow,
       isBearer: userId ? bearer : null,
@@ -755,23 +936,26 @@ export class FlagsService {
       festivals.filter((row) => row.published).map((row) => row.id),
     );
     const flagsById = new Map(flags.map((flag) => [flag.id, flag]));
+    const items = rows.flatMap((row) => {
+      const flag = flagsById.get(row.flagId);
+      return flag && published.has(flag.festivalId) ? [{ row, flag }] : [];
+    });
     return {
-      items: rows.flatMap((row) => {
-        const flag = flagsById.get(row.flagId);
-        if (!flag || !published.has(flag.festivalId)) return [];
-        return [
-          {
-            flagId: flag.id,
-            festivalId: flag.festivalId,
-            isOwner: row.isOwner,
-            joinedAt: row.createdAt.toISOString(),
-            flag: this.profile(flag, 'bearer'),
-            status: statusView(flag),
-            hidden: flag.hidden,
-            ownerPaused: flag.ownerPaused,
+      items: await Promise.all(
+        items.map(async ({ row, flag }) => ({
+          flagId: flag.id,
+          festivalId: flag.festivalId,
+          isOwner: row.isOwner,
+          joinedAt: row.createdAt.toISOString(),
+          flag: {
+            ...this.profile(flag, 'bearer'),
+            ...(await this.groupView(flag)),
           },
-        ];
-      }),
+          status: statusView(flag),
+          hidden: flag.hidden,
+          ownerPaused: flag.ownerPaused,
+        })),
+      ),
     };
   }
 
@@ -970,8 +1154,10 @@ export class FlagsService {
           message: '페스티벌당 한 깃발만 맡을 수 있습니다.',
         });
       if (!flag) {
+        const newId = `flg_${randomBytes(5).toString('hex')}`;
         flag = flags.create({
-          id: `flg_${randomBytes(5).toString('hex')}`,
+          id: newId,
+          groupId: newId,
           festivalId: lockedCode.festivalId,
           name: `새 깃발 ${randomBytes(3).toString('hex')}`,
           visibility: 'public',
@@ -1041,7 +1227,16 @@ export class FlagsService {
         code: 'VALIDATION',
         message: 'festivalId가 필요합니다.',
       });
-    const { festivalId, ...profile } = input;
+    const { festivalId, additionalFestivalIds, ...profile } = input;
+    const extraIds =
+      additionalFestivalIds === undefined
+        ? []
+        : festivalIdList(additionalFestivalIds, 0, 9);
+    if (extraIds.includes(festivalId))
+      throw new BadRequestException({
+        code: 'VALIDATION',
+        message: '같은 페스티벌을 두 번 고를 수 없습니다.',
+      });
     if (profile.name === undefined)
       throw new BadRequestException({
         code: 'VALIDATION',
@@ -1092,9 +1287,11 @@ export class FlagsService {
             userId,
             false,
           );
+          const newId = `flg_${randomBytes(5).toString('hex')}`;
           const flag = await flags.save(
             flags.create({
-              id: `flg_${randomBytes(5).toString('hex')}`,
+              id: newId,
+              groupId: newId,
               festivalId,
               visibility: 'public',
               tags: ['newbie'],
@@ -1133,7 +1330,20 @@ export class FlagsService {
             coBearers: [userId],
           };
           await this.remember(manager, userId, key, operation, input, created);
-          const synced = await this.packSync.sync(flag.id, manager);
+          const siblings = await this.createSiblings(
+            manager,
+            flag,
+            userId,
+            extraIds,
+          );
+          const synced = siblings.length
+            ? await this.packSync.syncMany(
+                [flag, ...siblings]
+                  .sort((a, b) => a.festivalId.localeCompare(b.festivalId))
+                  .map((row) => row.id),
+                manager,
+              )
+            : await this.packSync.sync(flag.id, manager);
           return {
             response: created,
             changed: [...new Set([...modeChanged, ...synced])],
@@ -1145,6 +1355,234 @@ export class FlagsService {
     } catch (cause) {
       throw uniqueConflict(cause);
     }
+  }
+
+  /**
+   * source 깃발을 다른 페스티벌에도 만든다. 호출자가 사용자 행을 잠근 트랜잭션 안에서 쓴다.
+   * 하나라도 안 되면 던져서 전부 되돌린다. 오류에는 원인 festivalId를 넣는다.
+   */
+  private async createSiblings(
+    manager: EntityManager,
+    source: Flag,
+    userId: string,
+    festivalIds: string[],
+    hidden = source.hidden,
+  ): Promise<Flag[]> {
+    const flags = manager.getRepository(Flag);
+    const bearers = manager.getRepository(FlagBearer);
+    const created: Flag[] = [];
+    // 동시 요청끼리 고유 인덱스에서 교착하지 않게 순서를 고정한다.
+    for (const festivalId of [...festivalIds].sort()) {
+      const festival = await manager
+        .getRepository(AdminFestival)
+        .findOne({ where: { id: festivalId } });
+      if (!festival?.published || festival.published.flagsEnabled === false)
+        fail('NOT_FOUND', 404, '공개된 페스티벌이 없습니다.', { festivalId });
+      if (festivalEnded(festival))
+        fail('FESTIVAL_ENDED', 410, '종료된 페스티벌입니다.', { festivalId });
+      if (await bearers.exists({ where: { userId, festivalId } }))
+        fail('BEARER_LIMIT', 409, '페스티벌당 한 깃발만 맡을 수 있습니다.', {
+          festivalId,
+        });
+      if (await flags.exists({ where: { festivalId, name: source.name } }))
+        fail('FLAG_NAME_TAKEN', 409, '이미 사용 중인 깃발 이름입니다.', {
+          festivalId,
+        });
+      try {
+        const flag = await flags.save(
+          flags.create({
+            id: `flg_${randomBytes(5).toString('hex')}`,
+            groupId: source.groupId,
+            festivalId,
+            name: source.name,
+            bio: source.bio,
+            tags: source.tags,
+            photoUrl: source.photoUrl,
+            thumbUrl: source.thumbUrl,
+            photoKey: source.photoKey,
+            thumbKey: source.thumbKey,
+            visibility: 'public',
+            planVisible: source.planVisible,
+            plan: [],
+            homeZoneId: null,
+            zoneId: null,
+            zoneLabel: null,
+            activity: null,
+            status: 'scheduled',
+            followerCount: 0,
+            reportCount: 0,
+            hidden,
+            ownerPaused: source.ownerPaused,
+            ownerId: userId,
+            restartDate: null,
+            statusUpdatedAt: null,
+            statusUpdatedBy: null,
+            statusClientAt: null,
+          }),
+        );
+        await bearers.save(
+          bearers.create({
+            flagId: flag.id,
+            festivalId,
+            userId,
+            isOwner: true,
+          }),
+        );
+        created.push(flag);
+      } catch (cause) {
+        throw uniqueConflict(cause, festivalId);
+      }
+    }
+    return created;
+  }
+
+  /** 묶음을 잠그고 요청자가 원래 기수인지 확인한다. */
+  private async ownedGroup(manager: EntityManager, id: string, userId: string) {
+    const group = await this.lockGroup(manager, id);
+    if (!group)
+      throw new NotFoundException({
+        code: 'NOT_FOUND',
+        message: '깃발을 찾을 수 없습니다.',
+      });
+    if (
+      !(await manager
+        .getRepository(FlagBearer)
+        .exists({ where: { flagId: id, userId } }))
+    )
+      throw new ForbiddenException({
+        code: 'FLAG_NOT_BEARER',
+        message: '기수 권한이 없습니다.',
+      });
+    if (group.flag.ownerId !== userId)
+      throw new ForbiddenException({
+        code: 'FLAG_NOT_OWNER',
+        message: '원래 기수만 페스티벌을 바꿀 수 있습니다.',
+      });
+    return group;
+  }
+
+  /** 원래 기수가 깃발 하나를 다른 페스티벌들에도 참여시킨다. */
+  async addFestivals(id: string, userId: string, key: string, input: unknown) {
+    if (
+      !isRecord(input) ||
+      Object.keys(input).some((field) => field !== 'festivalIds')
+    )
+      throw new BadRequestException({
+        code: 'VALIDATION',
+        message: 'festivalIds만 보내야 합니다.',
+      });
+    const festivalIds = festivalIdList(input.festivalIds, 1, 10);
+    const operation = `bearer-add-festivals:${id}`;
+    try {
+      const { response, changed } = await this.db.transaction(
+        async (manager) => {
+          await this.lockActiveUser(manager, userId);
+          const prior = await this.replay(
+            manager,
+            userId,
+            key,
+            operation,
+            input,
+          );
+          if (prior) return { response: prior, changed: [] as string[] };
+          const { flag, rows } = await this.ownedGroup(manager, id, userId);
+          this.assertBearerModeOn(flag);
+          const created = await this.createSiblings(
+            manager,
+            flag,
+            userId,
+            festivalIds,
+            rows.some((row) => row.hidden),
+          );
+          const all = [...rows, ...created];
+          const festivals = await manager
+            .getRepository(AdminFestival)
+            .find({ where: { id: In(all.map((row) => row.festivalId)) } });
+          const byId = new Map(festivals.map((row) => [row.id, row]));
+          const result = {
+            groupId: flag.groupId,
+            festivals: all
+              .map((row) => ({
+                festivalId: row.festivalId,
+                flagId: row.id,
+                ...festivalDates(byId.get(row.festivalId)),
+              }))
+              .sort(
+                (a, b) =>
+                  (a.startDate ?? '9999').localeCompare(
+                    b.startDate ?? '9999',
+                  ) || a.festivalId.localeCompare(b.festivalId),
+              ),
+          };
+          await this.remember(manager, userId, key, operation, input, result);
+          return {
+            response: result,
+            changed: await this.packSync.syncMany(
+              created.map((row) => row.id),
+              manager,
+            ),
+          };
+        },
+      );
+      if (changed.length) await this.packSync.invalidatePacks(changed);
+      return response;
+    } catch (cause) {
+      throw uniqueConflict(cause);
+    }
+  }
+
+  /** 원래 기수가 묶음에서 페스티벌 하나를 뺀다. 마지막 하나는 깃발 삭제로만 지운다. */
+  async removeFestival(id: string, userId: string, festivalId: string) {
+    const { changed, keys } = await this.db.transaction(async (manager) => {
+      await this.lockActiveUser(manager, userId);
+      const { rows } = await this.ownedGroup(manager, id, userId);
+      const target = rows.find((row) => row.festivalId === festivalId);
+      if (!target)
+        throw new NotFoundException({
+          code: 'NOT_FOUND',
+          message: '깃발이 참여하지 않는 페스티벌입니다.',
+        });
+      if (rows.length === 1)
+        fail(
+          'LAST_FLAG_FESTIVAL',
+          409,
+          '마지막 페스티벌은 뺄 수 없습니다. 깃발 삭제를 사용해 주세요.',
+        );
+      return this.removeRows(manager, [target]);
+    });
+    await this.packSync.invalidatePacks(changed);
+    await this.releaseImages(keys);
+  }
+
+  /**
+   * 깃발 행과 딸린 데이터를 지운다. 팩 동기화는 깃발 행이 없으면 건너뛰므로,
+   * 먼저 비공개로 바꿔 발행 팩에서 뺀 뒤 행을 지운다.
+   */
+  private async removeRows(manager: EntityManager, rows: Flag[]) {
+    const flags = manager.getRepository(Flag);
+    const sorted = [...rows].sort((a, b) =>
+      a.festivalId.localeCompare(b.festivalId),
+    );
+    const ids = sorted.map((row) => row.id);
+    await flags.update({ id: In(ids) }, { visibility: 'private' });
+    const changed = await this.packSync.syncMany(ids, manager);
+    for (const { id, festivalId } of sorted) {
+      // 초대 코드는 이 깃발에만 쓰인다. flagId만 비우면 새 깃발을 만드는 코드로 바뀌므로 지운다.
+      await manager.getRepository(FlagBearerCode).delete({ flagId: id });
+      await manager
+        .getRepository(FlagPin)
+        .update({ flagId: id }, { flagId: null });
+      await manager.getRepository(FlagFollow).delete({ flagId: id });
+      await manager.getRepository(FlagReport).delete({ flagId: id });
+      await manager.getRepository(FlagStatusEvent).delete({ flagId: id });
+      await manager.getRepository(FlagBearer).delete({ flagId: id });
+      await flags.delete({ id });
+      await this.liveActivity.enqueueFestival(festivalId, manager);
+    }
+    return {
+      changed,
+      keys: sorted.flatMap((row) => [row.photoKey, row.thumbKey]),
+    };
   }
 
   /**
@@ -1316,6 +1754,7 @@ export class FlagsService {
     const names = new Map(users.map((user) => [user.id, user.nickname]));
     return {
       flag: this.profile(flag, 'bearer'),
+      ...(await this.groupView(flag)),
       status: bearerStatusView(
         flag,
         flag.statusUpdatedBy ? names.get(flag.statusUpdatedBy) : undefined,
@@ -1334,6 +1773,35 @@ export class FlagsService {
           new Date(),
         ),
     };
+  }
+
+  /** 이름 고유 인덱스에 걸린 동시 요청도 409로 돌려준다. */
+  private async inNameTransaction<T>(
+    work: (manager: EntityManager) => Promise<T>,
+  ): Promise<T> {
+    try {
+      return await this.db.transaction(work);
+    } catch (cause) {
+      throw uniqueConflict(cause);
+    }
+  }
+
+  private async assertNameFree(
+    manager: EntityManager,
+    rows: Flag[],
+    name: string,
+  ) {
+    for (const row of rows)
+      if (
+        await manager.getRepository(Flag).exists({
+          where: { festivalId: row.festivalId, name, id: Not(row.id) },
+        })
+      )
+        throw new ConflictException({
+          code: 'FLAG_NAME_TAKEN',
+          message: '이미 사용 중인 깃발 이름입니다.',
+          festivalId: row.festivalId,
+        });
   }
 
   async patch(id: string, userId: string, input: unknown) {
@@ -1366,19 +1834,25 @@ export class FlagsService {
         code: 'VALIDATION',
         message: 'plan에 없는 셋이 포함되었습니다.',
       });
-    if (
-      patch.name &&
-      (await this.flags.exists({
-        where: { festivalId: flag.festivalId, name: patch.name as string },
-      })) &&
-      patch.name !== flag.name
-    )
-      throw new ConflictException({
-        code: 'FLAG_NAME_TAKEN',
-        message: '이미 사용 중인 깃발 이름입니다.',
-      });
-    if (Object.keys(patch).length) await this.flags.update({ id }, patch);
-    await this.packSync.sync(id);
+    const ids = await this.inNameTransaction(async (manager) => {
+      const group = await this.lockGroup(manager, id);
+      if (!group)
+        throw new NotFoundException({
+          code: 'NOT_FOUND',
+          message: '깃발을 찾을 수 없습니다.',
+        });
+      const flags = manager.getRepository(Flag);
+      const shared = sharedFields(patch);
+      if (Object.keys(shared).length) this.assertSharedEditor(group, userId);
+      if (patch.name && patch.name !== group.flag.name)
+        await this.assertNameFree(manager, group.rows, patch.name as string);
+      if (Object.keys(patch).length) {
+        await flags.update({ id }, patch);
+        await this.updateSiblings(flags, group.rows, id, shared);
+      }
+      return group.rows.map((row) => row.id);
+    });
+    await this.packSync.syncMany(ids);
     const current = await this.bearerFlag(id, userId);
     return this.profile(current, 'bearer');
   }
@@ -1596,62 +2070,41 @@ export class FlagsService {
   }
 
   /**
-   * 원래 기수가 자기 깃발을 지운다. ownerId가 없으면(소유자 탈퇴) 가장 먼저 등록한 기수를 원래 기수로 본다.
-   * 팩 동기화는 깃발 행이 없으면 건너뛰므로, 먼저 비공개로 바꿔 발행 팩에서 뺀 뒤 행을 지운다.
+   * 원래 기수가 자기 깃발을 참여 중인 모든 페스티벌에서 지운다.
+   * ownerId가 없으면(소유자 탈퇴) 가장 먼저 등록한 기수를 원래 기수로 본다.
    */
   async deleteFlag(id: string, userId: string) {
-    const { changed, photoKey, thumbKey } = await this.db.transaction(
-      async (manager) => {
-        const flags = manager.getRepository(Flag);
-        const flag = await flags.findOne({
-          where: { id },
-          lock: { mode: 'pessimistic_write' },
+    const { changed, keys } = await this.db.transaction(async (manager) => {
+      await this.lockActiveUser(manager, userId);
+      const group = await this.lockGroup(manager, id);
+      if (!group)
+        throw new NotFoundException({
+          code: 'NOT_FOUND',
+          message: '깃발을 찾을 수 없습니다.',
         });
-        if (!flag)
-          throw new NotFoundException({
-            code: 'NOT_FOUND',
-            message: '깃발을 찾을 수 없습니다.',
-          });
-        const bearers = manager.getRepository(FlagBearer);
-        if (!(await bearers.exists({ where: { flagId: id, userId } })))
-          throw new ForbiddenException({
-            code: 'FLAG_NOT_BEARER',
-            message: '기수 권한이 없습니다.',
-          });
-        const ownerId =
-          flag.ownerId ??
-          (
-            await bearers.findOne({
-              where: { flagId: id },
-              order: { createdAt: 'ASC' },
-            })
-          )?.userId;
-        if (ownerId !== userId)
-          throw new ForbiddenException({
-            code: 'FLAG_NOT_OWNER',
-            message: '원래 기수만 깃발을 지울 수 있습니다.',
-          });
-        await flags.update({ id }, { visibility: 'private' });
-        const changed = await this.packSync.sync(id, manager);
-        // 초대 코드는 이 깃발에만 쓰인다. flagId만 비우면 새 깃발을 만드는 코드로 바뀌므로 지운다.
-        await manager.getRepository(FlagBearerCode).delete({ flagId: id });
-        await manager
-          .getRepository(FlagPin)
-          .update({ flagId: id }, { flagId: null });
-        await manager.getRepository(FlagFollow).delete({ flagId: id });
-        await manager.getRepository(FlagReport).delete({ flagId: id });
-        await manager.getRepository(FlagStatusEvent).delete({ flagId: id });
-        await bearers.delete({ flagId: id });
-        await flags.delete({ id });
-        await this.liveActivity.enqueueFestival(flag.festivalId, manager);
-        return { changed, photoKey: flag.photoKey, thumbKey: flag.thumbKey };
-      },
-    );
+      const bearers = manager.getRepository(FlagBearer);
+      if (!(await bearers.exists({ where: { flagId: id, userId } })))
+        throw new ForbiddenException({
+          code: 'FLAG_NOT_BEARER',
+          message: '기수 권한이 없습니다.',
+        });
+      const ownerId =
+        group.flag.ownerId ??
+        (
+          await bearers.findOne({
+            where: { flagId: id },
+            order: { createdAt: 'ASC' },
+          })
+        )?.userId;
+      if (ownerId !== userId)
+        throw new ForbiddenException({
+          code: 'FLAG_NOT_OWNER',
+          message: '원래 기수만 깃발을 지울 수 있습니다.',
+        });
+      return this.removeRows(manager, group.rows);
+    });
     await this.packSync.invalidatePacks(changed);
-    await Promise.allSettled([
-      this.images.delete(photoKey),
-      this.images.delete(thumbKey),
-    ]);
+    await this.releaseImages(keys);
     return { flagId: id, deleted: true };
   }
 
@@ -1887,9 +2340,11 @@ export class FlagsService {
           code: 'FLAG_NAME_TAKEN',
           message: '이미 사용 중인 깃발 이름입니다.',
         });
+      const newId = `flg_${randomBytes(5).toString('hex')}`;
       const created = await flags.save(
         flags.create({
-          id: `flg_${randomBytes(5).toString('hex')}`,
+          id: newId,
+          groupId: newId,
           festivalId,
           visibility: 'public',
           bio: null,
@@ -1931,17 +2386,15 @@ export class FlagsService {
   /** 관리자가 깃발 프로필·사진 URL·계획·계획 공개를 고친다. 바뀐 필드만 감사 기록한다. */
   async adminUpdate(id: string, input: unknown, actor: string) {
     const patch = validateAdminFlagInput(input, 'update');
-    const { flag, changed } = await this.db.transaction(async (manager) => {
+    const { flag, changed } = await this.inNameTransaction(async (manager) => {
       const flags = manager.getRepository(Flag);
-      const current = await flags.findOne({
-        where: { id },
-        lock: { mode: 'pessimistic_write' },
-      });
-      if (!current)
+      const group = await this.lockGroup(manager, id);
+      if (!group)
         throw new NotFoundException({
           code: 'NOT_FOUND',
           message: '깃발을 찾을 수 없습니다.',
         });
+      const current = group.flag;
       const festival = await manager.getRepository(AdminFestival).findOne({
         where: { id: current.festivalId },
       });
@@ -1951,21 +2404,13 @@ export class FlagsService {
           message: '축제를 찾을 수 없습니다.',
         });
       this.assertPackReferences(festival, patch);
-      if (
-        typeof patch.name === 'string' &&
-        patch.name !== current.name &&
-        (await flags.exists({
-          where: { festivalId: current.festivalId, name: patch.name },
-        }))
-      )
-        throw new ConflictException({
-          code: 'FLAG_NAME_TAKEN',
-          message: '이미 사용 중인 깃발 이름입니다.',
-        });
+      if (typeof patch.name === 'string' && patch.name !== current.name)
+        await this.assertNameFree(manager, group.rows, patch.name);
       const keys = Object.keys(patch) as (keyof Flag)[];
       const before = Object.fromEntries(keys.map((key) => [key, current[key]]));
       Object.assign(current, patch);
       const saved = await flags.save(current);
+      await this.updateSiblings(flags, group.rows, id, sharedFields(patch));
       await this.adminAudit.record(manager, {
         actor,
         action: 'flag.updated',
@@ -1973,7 +2418,13 @@ export class FlagsService {
         before,
         after: Object.fromEntries(keys.map((key) => [key, saved[key]])),
       });
-      return { flag: saved, changed: await this.packSync.sync(id, manager) };
+      return {
+        flag: saved,
+        changed: await this.packSync.syncMany(
+          group.rows.map((row) => row.id),
+          manager,
+        ),
+      };
     });
     await this.packSync.invalidatePacks(changed);
     return this.adminFlagView(flag);

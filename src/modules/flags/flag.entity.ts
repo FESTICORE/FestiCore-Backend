@@ -13,8 +13,11 @@ export type FlagActivity = 'slam' | 'sing' | 'train' | 'calm' | 'resting';
 
 @Entity('flags')
 @Index('IDX_flags_festival_name', ['festivalId', 'name'], { unique: true })
+@Index('IDX_flags_group_festival', ['groupId', 'festivalId'], { unique: true })
 export class Flag {
   @PrimaryColumn({ type: 'varchar', length: 32 }) id!: string;
+  /** 같은 값의 행들이 한 깃발이다. 페스티벌마다 행 하나. */
+  @Column({ type: 'varchar', length: 32 }) groupId!: string;
   @Column({ type: 'varchar', length: 32 }) festivalId!: string;
   @Column({ type: 'varchar', length: 20 }) name!: string;
   @Column({ type: 'varchar', length: 20, default: 'public' }) visibility!:

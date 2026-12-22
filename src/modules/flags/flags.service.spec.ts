@@ -45,6 +45,7 @@ describe('FlagsService security boundaries', () => {
     findOne: jest
       .fn()
       .mockResolvedValue({ published: { zones: [], sets: [] } }),
+    find: jest.fn().mockResolvedValue([]),
     exists: jest.fn().mockResolvedValue(true),
   };
   const follows = { exists: jest.fn().mockResolvedValue(false) };
@@ -67,6 +68,7 @@ describe('FlagsService security boundaries', () => {
   const users = { find: jest.fn() };
   const transactionalFlags = {
     findOne: jest.fn().mockResolvedValue(flag),
+    update: jest.fn().mockResolvedValue({ affected: 1 }),
     find: jest.fn().mockResolvedValue([]),
     save: jest.fn().mockImplementation((value: Flag) => Promise.resolve(value)),
     createQueryBuilder: jest.fn(() => ({
@@ -138,6 +140,7 @@ describe('FlagsService security boundaries', () => {
     enqueueFestival: jest.fn().mockResolvedValue(undefined),
   };
   const sync = jest.fn().mockResolvedValue(['fest_1']);
+  const syncMany = jest.fn().mockResolvedValue([]);
   const invalidatePacks = jest.fn().mockResolvedValue(undefined);
   const service = new FlagsService(
     db as unknown as DataSource,
@@ -153,7 +156,7 @@ describe('FlagsService security boundaries', () => {
     festivals as unknown as Repository<AdminFestival>,
     users as unknown as Repository<User>,
     {} as ImageStorageService,
-    { sync, invalidatePacks } as unknown as FlagPackSyncService,
+    { sync, syncMany, invalidatePacks } as unknown as FlagPackSyncService,
     audit as unknown as AdminAuditService,
     {
       enqueueFlagStatus: jest.fn().mockResolvedValue(undefined),
@@ -460,12 +463,13 @@ describe('FlagsService security boundaries', () => {
   });
 
   it('updates only requested profile fields and refreshes the pack', async () => {
+    transactionalFlags.find.mockResolvedValue([flag]);
     await service.patch('flg_1', 'owner', { bio: '새 소개' });
-    expect(flags.update).toHaveBeenCalledWith(
+    expect(transactionalFlags.update).toHaveBeenCalledWith(
       { id: 'flg_1' },
       { bio: '새 소개' },
     );
-    expect(sync).toHaveBeenCalledWith('flg_1');
+    expect(syncMany).toHaveBeenCalledWith(['flg_1']);
   });
 
   it('tells a signed-in follower whether the flag is their pinned flag', async () => {

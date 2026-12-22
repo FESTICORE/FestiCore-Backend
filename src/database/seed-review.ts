@@ -158,6 +158,7 @@ async function seedFlag(
   await flags.save(
     flags.create({
       id: REVIEW_FLAG.id,
+      groupId: REVIEW_FLAG.id,
       festivalId: festival.id,
       name: REVIEW_FLAG.name,
       visibility: 'public',
