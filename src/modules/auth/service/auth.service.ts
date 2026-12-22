@@ -22,6 +22,7 @@ import { GoogleService } from './google.service';
 import { TokenService } from './token.service';
 import { OauthTokenCipher } from './oauth-token-cipher';
 import { CURRENT_TERMS_VERSION } from '../terms';
+import { SPLIT_FLAG_GROUPS_SQL } from '../../flags/flag-rules';
 
 // Postgres unique 제약 위반 코드.
 const UNIQUE_VIOLATION = '23505';
@@ -432,6 +433,12 @@ export class AuthService {
             );
           }
         }
+        // 승계자가 갈린 묶음은 나눈다. 한 승계자가 남의 페스티벌 깃발까지 지우거나 고치면 안 된다.
+        const ownedFlagIds = affectedFlags
+          .filter((flag) => flag.ownerId === userId)
+          .map((flag) => flag.id);
+        if (ownedFlagIds.length)
+          await manager.query(SPLIT_FLAG_GROUPS_SQL, [ownedFlagIds]);
         await manager.query(
           `UPDATE "flag_status_events" SET "userId" = NULL WHERE "userId" = $1`,
           [userId],

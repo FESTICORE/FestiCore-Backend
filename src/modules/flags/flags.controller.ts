@@ -601,6 +601,64 @@ export class FlagsController {
   }
 
   @RequireCurrentTerms()
+  @Post(':flagId/festivals')
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: '깃발에 페스티벌 추가',
+    description:
+      '원래 기수만. 전부 성공하거나 전부 실패합니다. 오류 본문의 festivalId가 원인 페스티벌입니다.',
+  })
+  @ApiHeader({
+    name: 'Idempotency-Key',
+    description: '요청별 고유 키, 최대 128자. 24시간 보관',
+    required: true,
+  })
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['festivalIds'],
+      properties: {
+        festivalIds: {
+          type: 'array',
+          items: { type: 'string' },
+          minItems: 1,
+          maxItems: 10,
+        },
+      },
+    },
+  })
+  addFestivals(
+    @Param('flagId') id: string,
+    @CurrentUser() user: AuthUser,
+    @Headers('idempotency-key') key: string | undefined,
+    @Body() body: unknown,
+  ) {
+    if (!key || key.length > 128)
+      throw new BadRequestException({
+        code: 'VALIDATION',
+        message: 'Idempotency-Key가 필요합니다.',
+      });
+    return this.service.addFestivals(id, user.userId, key, body);
+  }
+
+  @RequireCurrentTerms()
+  @Delete(':flagId/festivals/:festivalId')
+  @HttpCode(204)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: '깃발에서 페스티벌 제외',
+    description:
+      '원래 기수만. 마지막 하나는 409 LAST_FLAG_FESTIVAL, 숨겨진 페스티벌은 409 FLAG_HIDDEN.',
+  })
+  removeFestival(
+    @Param('flagId') id: string,
+    @Param('festivalId') festivalId: string,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.service.removeFestival(id, user.userId, festivalId);
+  }
+
+  @RequireCurrentTerms()
   @Post(':flagId/status')
   @HttpCode(200)
   @ApiBearerAuth()
@@ -886,6 +944,14 @@ export class BearerController {
           type: 'string',
           description: '발행된 축제 ID',
           example: 'fst_123',
+        },
+        additionalFestivalIds: {
+          type: 'array',
+          maxItems: 9,
+          uniqueItems: true,
+          items: { type: 'string' },
+          description:
+            '같은 깃발로 함께 참여할 축제. 하나라도 안 되면 전부 실패',
         },
         name: {
           type: 'string',

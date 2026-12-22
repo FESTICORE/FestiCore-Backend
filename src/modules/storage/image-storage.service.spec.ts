@@ -254,11 +254,16 @@ describe('flag image storage', () => {
     }
   });
 
-  it('rejects keys from another flag before contacting storage', async () => {
+  it('rejects non flag photo keys before contacting storage', async () => {
     const service = new ImageStorageService({} as ConfigService);
-    await expect(
-      service.readFlagPhoto('flg_a', 'flags/flg_b/random/photo.webp'),
-    ).rejects.toMatchObject({ status: 400 });
+    for (const key of [
+      'festivals/fst_1/random/photo.webp',
+      'flags/flg_a/../photo.webp',
+      'flags/flg_a/random/other.webp',
+    ])
+      await expect(service.readFlagPhoto(key)).rejects.toMatchObject({
+        status: 400,
+      });
   });
 
   it('rejects traversal, forged WebP, and oversized crawl objects', async () => {

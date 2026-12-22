@@ -139,7 +139,10 @@ export class FlagPackSyncService implements OnApplicationBootstrap {
           ]);
       }
       const festivals = manager.getRepository(AdminFestival);
-      for (const [festivalId, changedFlags] of byFestival) {
+      // 여러 축제를 잠그는 트랜잭션끼리 교착하지 않게 축제 ID 순서로 고정한다.
+      for (const [festivalId, changedFlags] of [...byFestival].sort(
+        ([a], [b]) => (a < b ? -1 : 1),
+      )) {
         const festival = await festivals.findOne({
           where: { id: festivalId },
           lock: { mode: 'pessimistic_write' },
