@@ -70,6 +70,18 @@ describe('parseReviewedTimetable', () => {
       ),
     ).toThrow('판독본 공연 형식 오류');
   });
+
+  it('rejects an artist name automatic publication would hold back', () => {
+    const named = (length: number) =>
+      hero.replace(
+        '\t21:30\t22:20\t부활',
+        `\t21:30\t22:20\t${'가'.repeat(length)}`,
+      );
+    expect(() => parseReviewedTimetable(named(60))).not.toThrow();
+    expect(() => parseReviewedTimetable(named(61))).toThrow(
+      '판독본 공연 형식 오류',
+    );
+  });
 });
 
 describe('reviewed timetable through automatic publication', () => {
@@ -239,5 +251,39 @@ describe('Daegu Hiphop Festival timetable', () => {
       startsAt: '2026-12-26T21:20:00+09:00',
       endsAt: '2026-12-26T22:20:00+09:00',
     });
+  });
+
+  it('passes the automatic publication rules', () => {
+    const file = parseReviewedTimetable(
+      readFileSync(
+        resolve('.spec/data/daegu-hiphop-2026-timetable.tsv'),
+        'utf8',
+      ),
+    )!;
+    const draft = buildDraft(
+      {
+        id: 'fst_6fdcc4a6be32df3a',
+        name: '2026 대구힙합페스티벌',
+        venue: '대구 엑스코(EXCO) 동관 4, 5홀',
+        firstDate: '2026-12-25',
+        lastDate: '2026-12-26',
+        sourceUrl: file.festivalSourceUrl,
+        ticketLinks: [],
+        artists: [],
+        timetable: file.days.flatMap((day) =>
+          day.sets.map((set, index) => ({
+            id: `${day.date}-${index}`,
+            ...set,
+            imageUrl: null,
+            sourceUrl: file.sourcePageUrl,
+            sourceImageUrl: null,
+            verifiedAt: '2026-12-22T00:00:00.000Z',
+          })),
+        ),
+      },
+      false,
+    );
+    expect(draft).toMatchObject({ days: [{}, {}], stages: [{}] });
+    expect((draft as unknown as { sets: unknown[] }).sets).toHaveLength(33);
   });
 });

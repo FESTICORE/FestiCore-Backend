@@ -107,7 +107,8 @@ export function parseReviewedTimetable(
       !(TIME.test(end ?? '') || end === '') ||
       (end !== '' && end <= start) ||
       !artist?.trim() ||
-      artist.length > 160
+      // 자동 발행이 60자를 넘는 이름을 보류하므로 여기서 먼저 막는다.
+      artist.length > 60
     )
       throw new Error(`판독본 공연 형식 오류: ${line}`);
     byDate.set(date, [
