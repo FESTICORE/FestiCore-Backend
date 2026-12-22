@@ -16,7 +16,15 @@ import {
   createHmac,
   randomBytes,
 } from 'crypto';
-import { DataSource, EntityManager, In, Not, Repository } from 'typeorm';
+import {
+  DataSource,
+  EntityManager,
+  In,
+  IsNull,
+  MoreThanOrEqual,
+  Not,
+  Repository,
+} from 'typeorm';
 import { FLAG_BLOCKED_FOR_VIEWER } from './flag-block-visibility';
 import { AdminFestival } from '../admin/festival/festival.entity';
 import { AdminAuditService } from '../admin/audit/admin-audit.service';
@@ -1760,9 +1768,14 @@ export class FlagsService {
     if (flag.statusUpdatedBy) userIds.add(flag.statusUpdatedBy);
     const users = await this.users.findByIds([...userIds]);
     const names = new Map(users.map((user) => [user.id, user.nickname]));
+    // 재시작 제한과 같은 KST 날짜 기준
+    const today = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Seoul',
+    }).format(new Date());
     return {
       flag: this.profile(flag, 'bearer'),
       ...(await this.groupView(flag)),
+      lastPlace: await this.lastPlace(flag, today),
       status: bearerStatusView(
         flag,
         flag.statusUpdatedBy ? names.get(flag.statusUpdatedBy) : undefined,
@@ -1775,12 +1788,22 @@ export class FlagsService {
       })),
       hidden: flag.hidden,
       reportCount: flag.reportCount,
-      restartUsedToday:
-        flag.restartDate ===
-        new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(
-          new Date(),
-        ),
+      restartUsedToday: flag.restartDate === today,
     };
+  }
+
+  /** 종료하면 깃발의 위치는 비워지므로 오늘 남긴 이력에서 마지막 위치를 찾는다. */
+  private async lastPlace(flag: Flag, today: string) {
+    if (flag.status !== 'ended') return null;
+    const createdAt = MoreThanOrEqual(new Date(`${today}T00:00:00+09:00`));
+    const event = await this.db.getRepository(FlagStatusEvent).findOne({
+      where: [
+        { flagId: flag.id, createdAt, zoneId: Not(IsNull()) },
+        { flagId: flag.id, createdAt, zoneLabel: Not(IsNull()) },
+      ],
+      order: { createdAt: 'DESC' },
+    });
+    return event ? { zoneId: event.zoneId, zoneLabel: event.zoneLabel } : null;
   }
 
   /** 이름 고유 인덱스에 걸린 동시 요청도 409로 돌려준다. */

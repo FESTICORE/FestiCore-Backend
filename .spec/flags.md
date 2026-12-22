@@ -158,6 +158,9 @@
   닉네임을 찾지 못하면 `""`다. 컬럼 추가 전에 바뀐 깃발은 마이그레이션 `1792500099000`이 최신 상태 이력의
   사용자로 채운다. 그 이력이 관리자 변경이거나 탈퇴로 지워졌으면 `null`로 둔다.
 - 공개 상세(`GET /flags/:flagId`)와 라이브 보드의 상태에는 넣지 않는다.
+- `GET /flags/:flagId/bearer`는 `lastPlace: { zoneId, zoneLabel } | null`을 보낸다. 깃발이 `ended`일 때만
+  상태 이력에서 위치가 있는 가장 최근 기록을 찾는다. 재시작 제한과 같이 KST 오늘 날짜의 기록만 본다.
+  발행본에서 빠진 `zoneId`도 그대로 보낸다. 공개 상세에는 넣지 않는다.
 - 기수 코드 등록 422 `BEARER_CODE_INVALID`는 `data.remainingAttempts`, 423 `BEARER_CODE_LOCKED`는
   `data.retryAfter`(초)를 준다.
 
