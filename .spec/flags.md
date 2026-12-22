@@ -100,10 +100,10 @@
 - 묶음의 페스티벌이 둘 이상이면 이름·소개·태그·사진은 원래 기수만 바꾼다. 공동 기수가 이 필드를 담아 `PATCH`하거나 사진을 올리면 403 `FLAG_NOT_OWNER`다. 계획·존 같은 행 단위 필드와 페스티벌이 하나인 깃발은 공동 기수도 바꾼다.
 - `POST /api/v1/flags/:flagId/festivals` — 원래 기수만. `Idempotency-Key` 필수, `{ "festivalIds": [...] }`(1~10개). 전부 성공하거나 전부 실패하며 201 `{ groupId, festivals }`.
   오류 `data.festivalId`: 404 `NOT_FOUND`(미발행·깃발 기능 꺼짐), 410 `FESTIVAL_ENDED`, 409 `BEARER_LIMIT`, 409 `FLAG_NAME_TAKEN`.
-- `DELETE /api/v1/flags/:flagId/festivals/:festivalId` — 원래 기수만, 204. 마지막 하나면 409 `LAST_FLAG_FESTIVAL`.
+- `DELETE /api/v1/flags/:flagId/festivals/:festivalId` — 원래 기수만, 204. 마지막 하나면 409 `LAST_FLAG_FESTIVAL`, 빼려는 행이 숨김(신고 누적·관리자)이면 409 `FLAG_HIDDEN`.
 - `POST /api/v1/bearer/register`의 `additionalFestivalIds`(0~9개)는 같은 트랜잭션에서 묶음을 만든다. `plan`·`homeZoneId`는 `festivalId` 행에만 넣는다.
 - `DELETE /api/v1/flags/:flagId`는 묶음 전체를 지운다. 사진 파일은 가리키는 행이 없을 때만 지운다.
-- `GET /me/bearer-flags`의 `items[].flag`, `GET /flags/:flagId`, `GET /flags/:flagId/bearer`에 `groupId`, `groupFollowerCount`, `festivals[{ festivalId, flagId, name, startDate, endDate }]`(시작일 순)를 더한다. 공개 상세의 `festivals`는 발행됐고 숨김·일시 중지되지 않은 행만 담는다.
+- `GET /me/bearer-flags`의 `items[].flag`, `GET /flags/:flagId`, `GET /flags/:flagId/bearer`에 `groupId`, `groupFollowerCount`, `festivals[{ festivalId, flagId, name, startDate, endDate }]`(시작일 순)를 더한다. 발행본이 없는 축제는 `festivals`에 담지 않는다. 공개 상세의 `festivals`와 `groupFollowerCount`는 발행됐고 숨김·일시 중지되지 않은 행만 센다.
 - 원래 기수가 탈퇴해 행마다 승계자가 갈리면 승계자별로 `groupId`를 나눈다. 승계자가 없는 행은 혼자 묶음이 된다.
 
 ### 코드 없는 기수 등록

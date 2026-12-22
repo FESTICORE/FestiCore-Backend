@@ -98,8 +98,8 @@ function festivalIdList(value: unknown, min: number, max: number): string[] {
   return value as string[];
 }
 
-function festivalDates(festival: AdminFestival | undefined) {
-  const pack = festival?.published ?? festival?.draft;
+function festivalDates(festival: AdminFestival) {
+  const pack = festival.published;
   const days = (Array.isArray(pack?.days) ? pack.days : []).filter(isRecord);
   const period = isRecord(pack?.eventPeriod) ? pack.eventPeriod : {};
   const dates = days
@@ -112,6 +112,29 @@ function festivalDates(festival: AdminFestival | undefined) {
     startDate: dates[0] ?? date(period.firstDate),
     endDate: dates.at(-1) ?? date(period.lastDate),
   };
+}
+
+/** 발행본이 없는 축제의 행은 빼고 시작일 순으로 늘어놓는다. 초안의 이름·날짜는 내보내지 않는다. */
+function flagFestivals(rows: Flag[], festivals: AdminFestival[]) {
+  const byId = new Map(festivals.map((row) => [row.id, row]));
+  return rows
+    .flatMap((row) => {
+      const festival = byId.get(row.festivalId);
+      return festival?.published
+        ? [
+            {
+              festivalId: row.festivalId,
+              flagId: row.id,
+              ...festivalDates(festival),
+            },
+          ]
+        : [];
+    })
+    .sort(
+      (a, b) =>
+        (a.startDate ?? '9999').localeCompare(b.startDate ?? '9999') ||
+        a.festivalId.localeCompare(b.festivalId),
+    );
 }
 
 function festivalEnded(festival: AdminFestival): boolean {
@@ -323,9 +346,11 @@ export class FlagsService {
     id: string,
     shared: Record<string, unknown>,
   ) {
-    const others = rows.map((row) => row.id).filter((other) => other !== id);
-    if (others.length && Object.keys(shared).length)
-      await flags.update({ id: In(others) }, shared);
+    const others = Object.keys(shared).length
+      ? rows.map((row) => row.id).filter((other) => other !== id)
+      : [];
+    if (others.length) await flags.update({ id: In(others) }, shared);
+    return others;
   }
 
   /** 페스티벌이 둘 이상인 묶음의 공통 프로필·사진은 원래 기수만 바꾼다. */
@@ -364,38 +389,32 @@ export class FlagsService {
     const festivals = await this.festivals.find({
       where: { id: In(rows.map((row) => row.festivalId)) },
     });
-    const byId = new Map(festivals.map((row) => [row.id, row]));
-    let groupFollowerCount = flag.followerCount;
-    if (rows.length > 1) {
+    const published = new Set(
+      festivals.filter((row) => row.published).map((row) => row.id),
+    );
+    // 공개 응답은 숨김·일시 중지·미발행 행을 목록과 팔로워 수에서 모두 뺀다.
+    const visible = publicOnly
+      ? rows.filter(
+          (row) =>
+            published.has(row.festivalId) &&
+            row.visibility === 'public' &&
+            !row.hidden &&
+            !row.ownerPaused,
+        )
+      : rows;
+    let groupFollowerCount = visible[0]?.followerCount ?? 0;
+    if (visible.length > 1) {
       const [counted] = await this.db.query<{ count: number }[]>(
         `SELECT COUNT(DISTINCT "userId")::int AS "count" FROM "flag_follows"
          WHERE "flagId" = ANY($1::varchar[])`,
-        [rows.map((row) => row.id)],
+        [visible.map((row) => row.id)],
       );
       groupFollowerCount = counted.count;
     }
     return {
       groupId: flag.groupId ?? flag.id,
       groupFollowerCount,
-      festivals: rows
-        .filter(
-          (row) =>
-            !publicOnly ||
-            (byId.get(row.festivalId)?.published &&
-              row.visibility === 'public' &&
-              !row.hidden &&
-              !row.ownerPaused),
-        )
-        .map((row) => ({
-          festivalId: row.festivalId,
-          flagId: row.id,
-          ...festivalDates(byId.get(row.festivalId)),
-        }))
-        .sort(
-          (a, b) =>
-            (a.startDate ?? '9999').localeCompare(b.startDate ?? '9999') ||
-            a.festivalId.localeCompare(b.festivalId),
-        ),
+      festivals: flagFestivals(visible, festivals),
     };
   }
 
@@ -1338,9 +1357,7 @@ export class FlagsService {
           );
           const synced = siblings.length
             ? await this.packSync.syncMany(
-                [flag, ...siblings]
-                  .sort((a, b) => a.festivalId.localeCompare(b.festivalId))
-                  .map((row) => row.id),
+                [flag, ...siblings].map((row) => row.id),
                 manager,
               )
             : await this.packSync.sync(flag.id, manager);
@@ -1498,21 +1515,9 @@ export class FlagsService {
           const festivals = await manager
             .getRepository(AdminFestival)
             .find({ where: { id: In(all.map((row) => row.festivalId)) } });
-          const byId = new Map(festivals.map((row) => [row.id, row]));
           const result = {
             groupId: flag.groupId,
-            festivals: all
-              .map((row) => ({
-                festivalId: row.festivalId,
-                flagId: row.id,
-                ...festivalDates(byId.get(row.festivalId)),
-              }))
-              .sort(
-                (a, b) =>
-                  (a.startDate ?? '9999').localeCompare(
-                    b.startDate ?? '9999',
-                  ) || a.festivalId.localeCompare(b.festivalId),
-              ),
+            festivals: flagFestivals(all, festivals),
           };
           await this.remember(manager, userId, key, operation, input, result);
           return {
@@ -1548,6 +1553,9 @@ export class FlagsService {
           409,
           '마지막 페스티벌은 뺄 수 없습니다. 깃발 삭제를 사용해 주세요.',
         );
+      // 뺐다가 다시 넣어 숨김과 신고 기록을 지우지 못하게 한다.
+      if (target.hidden)
+        fail('FLAG_HIDDEN', 409, '숨겨진 페스티벌은 뺄 수 없습니다.');
       return this.removeRows(manager, [target]);
     });
     await this.packSync.invalidatePacks(changed);
@@ -2410,13 +2418,21 @@ export class FlagsService {
       const before = Object.fromEntries(keys.map((key) => [key, current[key]]));
       Object.assign(current, patch);
       const saved = await flags.save(current);
-      await this.updateSiblings(flags, group.rows, id, sharedFields(patch));
+      const siblingFlagIds = await this.updateSiblings(
+        flags,
+        group.rows,
+        id,
+        sharedFields(patch),
+      );
       await this.adminAudit.record(manager, {
         actor,
         action: 'flag.updated',
         target: `flag:${id}`,
         before,
-        after: Object.fromEntries(keys.map((key) => [key, saved[key]])),
+        after: {
+          ...Object.fromEntries(keys.map((key) => [key, saved[key]])),
+          ...(siblingFlagIds.length ? { siblingFlagIds } : {}),
+        },
       });
       return {
         flag: saved,

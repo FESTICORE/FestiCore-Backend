@@ -41,6 +41,7 @@ describePg('깃발 묶음 (PostgreSQL)', () => {
       thumbKey: 'flags/y/1/thumbnail.webp',
     }),
   };
+  const record = jest.fn();
   let admin: DataSource;
   let db: DataSource;
   let service: FlagsService;
@@ -147,7 +148,7 @@ describePg('깃발 묶음 (PostgreSQL)', () => {
       db.getRepository(User),
       images as unknown as ImageStorageService,
       new FlagPackSyncService(db, cache as unknown as CacheService),
-      { record: jest.fn() } as unknown as AdminAuditService,
+      { record } as unknown as AdminAuditService,
       {} as SocialNotificationService,
       quiet as unknown as LiveActivityService,
     );
@@ -334,6 +335,37 @@ describePg('깃발 묶음 (PostgreSQL)', () => {
     ]);
   });
 
+  it('행 ID 순서가 반대인 두 묶음을 동시에 고쳐도 교착하지 않는다', async () => {
+    const pairs = [
+      { group: 'flg_1', user: owner, a: 'flg_1', b: 'flg_4' },
+      { group: 'flg_3', user: other, a: 'flg_3', b: 'flg_2' },
+    ];
+    for (const { group, user, a, b } of pairs)
+      for (const [id, festivalId] of [
+        [a, 'fst_0000000a'],
+        [b, 'fst_0000000b'],
+      ]) {
+        await flags().save(
+          flags().create({
+            id,
+            groupId: group,
+            festivalId,
+            name: group,
+            ownerId: user,
+          }),
+        );
+        await db
+          .getRepository(FlagBearer)
+          .save({ flagId: id, festivalId, userId: user, isOwner: true });
+      }
+    for (let round = 0; round < 20; round++)
+      await Promise.all(
+        pairs.map(({ a, user }) =>
+          service.patch(a, user, { bio: `소개 ${round}` }),
+        ),
+      );
+  });
+
   it('제거는 사진 파일을 남기고, 마지막 하나는 거부하며, 삭제는 전부 지운다', async () => {
     const id = await register('깃발');
     await flags().update(
@@ -380,6 +412,46 @@ describePg('깃발 묶음 (PostgreSQL)', () => {
     await service.removeFestival(id, owner, 'fst_0000000c');
     await add(id, ['fst_0000000c']);
     expect((await groupOf(id))[2].hidden).toBe(true);
+  });
+
+  it('숨겨진 페스티벌은 빼지 못하고 공개 수치와 발행 안 된 축제는 감춘다', async () => {
+    const id = await register('깃발', ['fst_0000000b', 'fst_0000000c']);
+    const rows = await groupOf(id);
+    for (const [index, row] of rows.entries())
+      await db.getRepository(FlagFollow).save({
+        flagId: row.id,
+        festivalId: row.festivalId,
+        userId: index === 1 ? other : owner,
+      });
+    await flags().update({ id: rows[1].id }, { hidden: true });
+    expect(
+      await failure(service.removeFestival(id, owner, 'fst_0000000b')),
+    ).toMatchObject({ status: 409, code: 'FLAG_HIDDEN' });
+    expect(await groupOf(id)).toHaveLength(3);
+    expect((await service.detail(id)).groupFollowerCount).toBe(1);
+    await flags().update({ id: rows[2].id }, { festivalId: 'fst_0000000f' });
+    const mine = await service.bearerView(id, owner);
+    expect(mine.groupFollowerCount).toBe(2);
+    expect(mine.festivals.map((row) => row.festivalId)).toEqual([
+      'fst_0000000a',
+      'fst_0000000b',
+    ]);
+  });
+
+  it('관리자 수정은 함께 바뀐 행 ID를 감사 기록에 남긴다', async () => {
+    const id = await register('깃발', ['fst_0000000b']);
+    const [, sibling] = await groupOf(id);
+    await service.adminUpdate(id, { bio: '관리자' }, 'adm_1');
+    expect(record).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        after: { bio: '관리자', siblingFlagIds: [sibling.id] },
+      }),
+    );
+    expect((await groupOf(id)).map((row) => row.bio)).toEqual([
+      '관리자',
+      '관리자',
+    ]);
   });
 
   it('축제 이동은 묶음에 이미 있는 축제면 409다', async () => {
