@@ -1,4 +1,10 @@
-import { DataSource, EntityManager } from 'typeorm';
+import {
+  DataSource,
+  EntityManager,
+  IsNull,
+  MoreThanOrEqual,
+  Not,
+} from 'typeorm';
 import { AdminFestival } from '../admin/festival/festival.entity';
 import { User } from '../auth/entity/user.entity';
 import {
@@ -78,8 +84,10 @@ describe('깃발 상태를 바꾼 기수', () => {
         throw new Error('unexpected repository');
       }),
     } as unknown as EntityManager;
+    const findEvent = jest.fn().mockResolvedValue(null);
     const service = Object.create(FlagsService.prototype) as FlagsService;
     Reflect.set(service, 'db', {
+      getRepository: () => ({ findOne: findEvent }),
       transaction: (work: (value: EntityManager) => Promise<unknown>) =>
         work(manager),
     } as unknown as DataSource);
@@ -108,8 +116,52 @@ describe('깃발 상태를 바꾼 기수', () => {
     Reflect.set(service, 'liveActivity', {
       enqueueFestival: jest.fn().mockResolvedValue(undefined),
     });
-    return { service, flag, saveFlag };
+    return { service, flag, saveFlag, findEvent };
   }
+
+  it.each([
+    ['존', { zoneId: 'zone_a', zoneLabel: null }],
+    ['직접 입력', { zoneId: null, zoneLabel: '푸드존 앞' }],
+  ])('종료한 깃발은 마지막 %s 위치를 보낸다', async (_, place) => {
+    const { service, flag, findEvent } = setup();
+    flag.status = 'ended';
+    findEvent.mockResolvedValue({ ...place, userId: 'usr_owner' });
+    const view = await service.bearerView('flg_1', 'usr_co');
+    expect(view.lastPlace).toEqual(place);
+  });
+
+  it('종료하지 않은 깃발은 이력을 찾지 않는다', async () => {
+    const { service, findEvent } = setup();
+    const view = await service.bearerView('flg_1', 'usr_co');
+    expect(view.lastPlace).toBeNull();
+    expect(findEvent).not.toHaveBeenCalled();
+  });
+
+  it('위치 기록이 없으면 null이다', async () => {
+    const { service, flag } = setup();
+    flag.status = 'ended';
+    const view = await service.bearerView('flg_1', 'usr_co');
+    expect(view.lastPlace).toBeNull();
+  });
+
+  it('지난 날 기록은 빼도록 KST 오늘 0시 이후만 최신순으로 찾는다', async () => {
+    jest.useFakeTimers({ now: new Date('2026-10-20T15:30:00.000Z') });
+    try {
+      const { service, flag, findEvent } = setup();
+      flag.status = 'ended';
+      await service.bearerView('flg_1', 'usr_co');
+      const createdAt = MoreThanOrEqual(new Date('2026-10-20T15:00:00.000Z'));
+      expect(findEvent).toHaveBeenCalledWith({
+        where: [
+          { flagId: 'flg_1', createdAt, zoneId: Not(IsNull()) },
+          { flagId: 'flg_1', createdAt, zoneLabel: Not(IsNull()) },
+        ],
+        order: { createdAt: 'DESC' },
+      });
+    } finally {
+      jest.useRealTimers();
+    }
+  });
 
   it('기수 상세는 마지막으로 바꾼 기수의 닉네임을 보여 준다', async () => {
     const { service } = setup();

@@ -431,6 +431,22 @@ export class FlagsController {
   @ApiResponse({
     status: 200,
     description: '기수 전용 프로필과 운영 상태. Cache-Control: no-store',
+    schema: {
+      type: 'object',
+      properties: {
+        lastPlace: {
+          type: 'object',
+          nullable: true,
+          description:
+            '깃발이 ended일 때 오늘(KST) 남긴 마지막 위치. 그 밖의 상태이거나 기록이 없으면 null. 발행본에서 빠진 zoneId도 그대로 보냅니다.',
+          properties: {
+            zoneId: { type: 'string', nullable: true },
+            zoneLabel: { type: 'string', nullable: true },
+          },
+          example: { zoneId: 'zone_a', zoneLabel: null },
+        },
+      },
+    },
   })
   @ApiResponse({ status: 401, description: '앱 access 토큰 없음 또는 만료' })
   @ApiResponse({ status: 403, description: '기수 권한 없음' })
