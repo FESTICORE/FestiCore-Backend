@@ -1465,11 +1465,12 @@ describe('NOL World sitemap discovery', () => {
       '3': { status: 200, body: detail('MUSICAL') },
       '4': { status: 503, body: '' },
       '5': { status: 404, body: '' },
+      '6': { status: 200, body: '<h1>일시 오류</h1>' },
     });
     await service.execute(run, source);
     expect(run.result).toBe('nochange-parsed');
     expect(limitedGet.mock.calls.map(([url]) => url.href)).toEqual(
-      ['5', '4', '3', '2'].map(productUrl),
+      ['6', '5', '4', '3', '2'].map(productUrl),
     );
     expect(registered()).toEqual([productUrl('2')]);
     expect(saved()).toBe('1,5,3,2');

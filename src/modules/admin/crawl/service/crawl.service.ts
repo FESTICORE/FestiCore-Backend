@@ -3662,7 +3662,8 @@ export class CrawlService implements OnModuleInit, OnModuleDestroy {
           run.httpStatus = page.status;
           throw new Error(`HTTP ${page.status}`);
         }
-        if (page?.status === 200) {
+        // 행사 정보가 빠진 응답은 축제인지 알 수 없으므로 본 것으로 남기지 않는다.
+        if (page?.status === 200 && /"@type":\s*"Event"/.test(page.body)) {
           if (ticketCandidates(page.body, url).length)
             await this.dataSource.query(
               `INSERT INTO crawl_sources ("kind", "url", "parser", "parserConfig", "createdAt")
