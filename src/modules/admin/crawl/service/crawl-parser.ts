@@ -1280,6 +1280,22 @@ function isNolWorldFestivalTitle(name: string): boolean {
   );
 }
 
+export const NOL_WORLD_SITEMAP =
+  'https://world.nol.com/ticket/details/sitemap/en:0.xml';
+const NOL_WORLD_SITEMAP_WINDOW = 500;
+
+/** 공식 상품 사이트맵에서 상품 번호가 큰(최근 등록된) 상품부터 돌려준다. */
+export function nolWorldSitemapProductIds(body: string): string[] {
+  const ids = new Set<string>();
+  for (const match of body.matchAll(
+    /<loc>https:\/\/world\.nol\.com\/en\/ticket\/products\/(\d{1,12})<\/loc>/g,
+  ))
+    ids.add(match[1]);
+  return [...ids]
+    .sort((a, b) => Number(b) - Number(a))
+    .slice(0, NOL_WORLD_SITEMAP_WINDOW);
+}
+
 /** World 목록 카드의 모든 상품. 축제가 아닌 상품도 담아 빈 목록과 축제 없는 목록을 구별한다. */
 function nolWorldProducts(body: string, source: URL): FestivalCandidate[] {
   const products: FestivalCandidate[] = [];

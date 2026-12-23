@@ -1408,6 +1408,86 @@ describe('CrawlService scheduled runs', () => {
   });
 });
 
+describe('NOL World sitemap discovery', () => {
+  const productUrl = (id: string) =>
+    `https://world.nol.com/en/ticket/products/${id}`;
+  const detail = (name: string) =>
+    `<script type="application/ld+json">${JSON.stringify({
+      '@type': 'Event',
+      name,
+      startDate: '2027-01-30',
+      endDate: '2027-01-31',
+      location: { '@type': 'Place', name: 'KINTEX' },
+    })}</script>`;
+
+  function setup(pages: Record<string, { status: number; body: string }>) {
+    const context = harness();
+    const { service, source } = context;
+    jest.spyOn(service, 'execute').mockRestore();
+    source.kind = 'discovery';
+    source.url = 'https://world.nol.com/ticket/details/sitemap/en:0.xml';
+    source.parserConfig = { seed: 'nol-world-sitemap', scannedProductIds: '1' };
+    const internals = service as unknown as {
+      withHostLock: () => Promise<{ status: number; body: Buffer }>;
+      limitedGet: (url: URL) => Promise<{ status: number; body: string }>;
+    };
+    jest.spyOn(service, 'checkRobots').mockResolvedValue();
+    jest.spyOn(internals, 'withHostLock').mockResolvedValue({
+      status: 200,
+      body: Buffer.from(
+        ['1', ...Object.keys(pages)]
+          .map((id) => `<loc>${productUrl(id)}</loc>`)
+          .join(''),
+      ),
+    });
+    const limitedGet = jest
+      .spyOn(internals, 'limitedGet')
+      .mockImplementation((url) =>
+        Promise.resolve(pages[url.pathname.split('/').at(-1)!]),
+      );
+    const calls = () =>
+      context.dataSource.query.mock.calls as unknown as [string, unknown[]][];
+    return {
+      ...context,
+      limitedGet,
+      registered: () =>
+        calls()
+          .filter(([sql]) => sql.includes('INSERT INTO crawl_sources'))
+          .map(([, values]) => values[0]),
+      saved: () =>
+        calls().find(([sql]) => sql.includes('{scannedProductIds}'))?.[1][0],
+    };
+  }
+
+  it('registers only new festivals and retries products it could not read', async () => {
+    const { service, source, run, limitedGet, registered, saved } = setup({
+      '2': { status: 200, body: detail('2027 FIRST MUSIC STATION') },
+      '3': { status: 200, body: detail('MUSICAL') },
+      '4': { status: 503, body: '' },
+      '5': { status: 404, body: '' },
+    });
+    await service.execute(run, source);
+    expect(run.result).toBe('nochange-parsed');
+    expect(limitedGet.mock.calls.map(([url]) => url.href)).toEqual(
+      ['5', '4', '3', '2'].map(productUrl),
+    );
+    expect(registered()).toEqual([productUrl('2')]);
+    expect(saved()).toBe('1,5,3,2');
+  });
+
+  it('stops on a block and keeps the progress made before it', async () => {
+    const { service, source, run, limitedGet, saved } = setup({
+      '2': { status: 200, body: detail('MUSICAL') },
+      '3': { status: 403, body: '' },
+      '4': { status: 200, body: detail('MUSICAL') },
+    });
+    await service.execute(run, source);
+    expect(run).toMatchObject({ result: 'failed', error: 'HTTP_403' });
+    expect(limitedGet).toHaveBeenCalledTimes(2);
+    expect(saved()).toBe('1,4');
+  });
+});
+
 describe('Wonderlivet public bundle fetch', () => {
   it('fetches only the module asset linked from the official page after robots checks', async () => {
     const { service, source } = harness();
