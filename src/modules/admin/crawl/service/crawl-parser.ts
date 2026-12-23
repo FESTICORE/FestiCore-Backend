@@ -1296,6 +1296,37 @@ export function nolWorldSitemapProductIds(body: string): string[] {
     .slice(0, NOL_WORLD_SITEMAP_WINDOW);
 }
 
+/**
+ * 예매 페이지에 라인업이 이미지로만 있는 축제의 출연진. 공식 인스타그램 게시물과 예매 이미지를 사람이 대조한 이름만 둔다.
+ * 근거는 .spec/nol-world-public-discovery.md에 둔다.
+ */
+const OFFICIAL_LINEUPS: Record<string, string[]> = {
+  // 2027 FIRST MUSIC STATION 2차 라인업(1/30 9팀, 1/31 8팀)
+  'https://world.nol.com/en/ticket/products/26016908': [
+    '공원 (gongwon)',
+    '극동아시아타이거즈',
+    'The Poles',
+    '리도어 (Redoor)',
+    '산보',
+    '정우 (JUNGWOO)',
+    'KARDI',
+    '페퍼톤스',
+    '하이파이유니콘 (Hi-Fi Un!corn)',
+    '드래곤포니 (Dragon Pony)',
+    '라쿠나 (Lacuna)',
+    'LUCY',
+    '솔루션스 (THE SOLUTIONS)',
+    'AxMxP',
+    'FT아일랜드 (FTISLAND)',
+    '엔플라잉 (N.Flying)',
+    '퓨처피어클럽 (FuturePeerClub)',
+  ],
+};
+
+export function officialLineup(url: string): string[] {
+  return OFFICIAL_LINEUPS[url] ?? [];
+}
+
 /** World 목록 카드의 모든 상품. 축제가 아닌 상품도 담아 빈 목록과 축제 없는 목록을 구별한다. */
 function nolWorldProducts(body: string, source: URL): FestivalCandidate[] {
   const products: FestivalCandidate[] = [];
@@ -1391,7 +1422,10 @@ function nolWorldCandidates(
     date,
     venue: venue.trim(),
   };
-  const artists = eventPerformers(event, base);
+  const performers = eventPerformers(event, base);
+  const artists = performers.length
+    ? performers
+    : officialLineup(candidate.url).map((name) => ({ name }));
   if (artists.length) candidate.artists = artists;
   const poster = nolPosterUrl(body, source);
   if (poster) candidate.posterUrl = poster;

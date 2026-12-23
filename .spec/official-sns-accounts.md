@@ -23,6 +23,7 @@
 | fst_80fde043a9149e30 | 원웨이 페스티벌 2026 | 찾지 못함 | 찾지 못함 | 멜론 213769 연기 공지, SNS 링크 없음 |
 | fst_c39663182b10a105 | COUNTDOWN FANTASY 2026-2027 | @countdownfantasy | 찾지 못함 | NOL 26014568 공지 "인스타그램 @countdownfantasy" |
 | fst_a420717e550e7e75 | Seoul Winter Music Festival 2027 | @seoulwintermusicfestival | 찾지 못함 | 인스타 프로필 이름 SWMF2027, 주최 서울뮤직매니지먼트 |
+| fst_8edb10a299890c6f | 2027 FIRST MUSIC STATION | @firstmusicstation | 찾지 못함 | 프로필 소개의 날짜·장소와 2차 라인업이 NOL 26016908 상세 이미지와 일치(2026-12-23) |
 | fst_bc6e6065e5610fc5 | World DJ Festival 2027 | @worlddjfestival | 찾지 못함 | 공식 사이트 wdjfest.com 링크 |
 
 ## 발표 감지
