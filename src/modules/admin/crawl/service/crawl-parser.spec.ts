@@ -2,6 +2,7 @@ import { CrawlSource } from '../entity/crawl-source.entity';
 import {
   isMelonArtistOriginalUrl,
   melonArtistImageUrl,
+  officialLineup,
   parseCrawl,
   xmfNoticeArtistAliases,
 } from './crawl-parser';
@@ -350,8 +351,10 @@ describe('crawl parsers', () => {
         venue: 'KINTEX',
         posterUrl:
           'https://ticketimage.interpark.com/Play/image/large/26/26016908_p.gif',
+        artists: officialLineup(nol.url).map((name) => ({ name })),
       },
     ]);
+    expect(new Set(officialLineup(nol.url)).size).toBe(17);
   });
 
   it('finds verified brands in NOL lists without admitting other concerts', async () => {
