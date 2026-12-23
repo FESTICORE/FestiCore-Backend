@@ -1,5 +1,6 @@
 import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'crypto';
+import { readdirSync } from 'fs';
 import { join } from 'path';
 import sharp from 'sharp';
 import { DataSource } from 'typeorm';
@@ -477,30 +478,62 @@ describePg('깃발 묶음 (PostgreSQL)', () => {
   });
 
   it('예전 서버의 INSERT는 groupId가 id로 채워지고, down/up이 기존 행을 지킨다', async () => {
+    // 뒤에 마이그레이션이 추가돼도 되돌릴 대상이 마지막이도록 별도 DB에 여기까지만 적용한다.
+    // 이후 스키마를 아는 엔티티 대신 SQL로만 조회한다.
+    const last = '1792500119000-flag-group-id.ts';
+    const directory = join(__dirname, '../../database/migrations');
+    const name = `flag_group_migration_test_${randomUUID().replaceAll('-', '')}`;
+    const target = new URL(url as string);
+    target.pathname = `/${name}`;
+    const old = new DataSource({
+      type: 'postgres',
+      url: target.toString(),
+      migrations: readdirSync(directory)
+        .filter(
+          (file) =>
+            /^\d+-.*\.ts$/.test(file) &&
+            !file.endsWith('.spec.ts') &&
+            file <= last,
+        )
+        .map((file) => join(directory, file)),
+    });
     const insert = `INSERT INTO "flags" ("id", "festivalId", "name") VALUES ($1, 'fst_0000000a', $1)`;
-    await db.query(insert, ['flg_old']);
-    expect((await flags().findOneByOrFail({ id: 'flg_old' })).groupId).toBe(
-      'flg_old',
-    );
+    const groupIds = async () =>
+      (
+        await old.query<{ groupId: string }[]>(
+          `SELECT "groupId" FROM "flags" ORDER BY "id"`,
+        )
+      ).map((row) => row.groupId);
     const lastMigration = async () =>
       (
-        await db.query<{ name: string }[]>(
+        await old.query<{ name: string }[]>(
           `SELECT "name" FROM "migrations" ORDER BY "id" DESC LIMIT 1`,
         )
       )[0].name;
     const column = () =>
-      db.query<unknown[]>(
+      old.query<unknown[]>(
         `SELECT 1 FROM information_schema.columns
          WHERE "table_name" = 'flags' AND "column_name" = 'groupId'`,
       );
-    expect(await lastMigration()).toBe('FlagGroupId1792500119000');
-    await db.undoLastMigration();
-    expect(await column()).toHaveLength(0);
-    await db.query(insert, ['flg_between']);
-    await db.runMigrations();
-    await db.query(insert, ['flg_new']);
-    expect(
-      (await flags().find({ order: { id: 'ASC' } })).map((row) => row.groupId),
-    ).toEqual(['flg_between', 'flg_new', 'flg_old']);
-  });
+    await admin.query(`CREATE DATABASE "${name}"`);
+    try {
+      await old.initialize();
+      await old.runMigrations();
+      await old.query(
+        `INSERT INTO "admin_festivals" ("id", "draft") VALUES ('fst_0000000a', '{}')`,
+      );
+      await old.query(insert, ['flg_old']);
+      expect(await groupIds()).toEqual(['flg_old']);
+      expect(await lastMigration()).toBe('FlagGroupId1792500119000');
+      await old.undoLastMigration();
+      expect(await column()).toHaveLength(0);
+      await old.query(insert, ['flg_between']);
+      await old.runMigrations();
+      await old.query(insert, ['flg_new']);
+      expect(await groupIds()).toEqual(['flg_between', 'flg_new', 'flg_old']);
+    } finally {
+      if (old.isInitialized) await old.destroy();
+      await admin.query(`DROP DATABASE IF EXISTS "${name}"`);
+    }
+  }, 30_000);
 });
