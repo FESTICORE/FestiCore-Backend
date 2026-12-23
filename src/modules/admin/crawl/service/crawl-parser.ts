@@ -259,7 +259,7 @@ const GENERIC_TITLE =
 const FESTIVAL_GROUP_NAME = /(?:페스티벌|festival)\s*(?:오케스트라|orchestra)/i;
 const CONCERT_TITLE = /(?:콘서트|\bconcert\b|오케스트라|\borchestra\b)/i;
 const VERIFIED_FESTIVAL_BRAND =
-  /^(?:WONDERLIVET|원더리벳|COUNTDOWN FANTASY)(?:\s|$)/i;
+  /^(?:20\d{2}\s+)?(?:WONDERLIVET|원더리벳|COUNTDOWN FANTASY|FIRST MUSIC STATION)(?:\s|$)/i;
 const DATE_TEXT =
   /\b20\d{2}[.\-/]\s?(?:0?[1-9]|1[0-2])[.\-/]\s?(?:[0-2]?\d|3[01])(?:\s?[-~–]\s?(?:(?:20\d{2})[.\-/]\s?)?(?:0?[1-9]|1[0-2])[.\-/]\s?(?:[0-2]?\d|3[01]))?/;
 const NOL_EVENT_DATE =
@@ -1280,6 +1280,54 @@ function isNolWorldFestivalTitle(name: string): boolean {
   );
 }
 
+export const NOL_WORLD_SITEMAP =
+  'https://world.nol.com/ticket/details/sitemap/en:0.xml';
+const NOL_WORLD_SITEMAP_WINDOW = 500;
+
+/** 공식 상품 사이트맵에서 상품 번호가 큰(최근 등록된) 상품부터 돌려준다. */
+export function nolWorldSitemapProductIds(body: string): string[] {
+  const ids = new Set<string>();
+  for (const match of body.matchAll(
+    /<loc>https:\/\/world\.nol\.com\/en\/ticket\/products\/(\d{1,12})<\/loc>/g,
+  ))
+    ids.add(match[1]);
+  return [...ids]
+    .sort((a, b) => Number(b) - Number(a))
+    .slice(0, NOL_WORLD_SITEMAP_WINDOW);
+}
+
+/** World 목록 카드의 모든 상품. 축제가 아닌 상품도 담아 빈 목록과 축제 없는 목록을 구별한다. */
+function nolWorldProducts(body: string, source: URL): FestivalCandidate[] {
+  const products: FestivalCandidate[] = [];
+  for (const match of body.matchAll(
+    /<a\b[^>]*\bhref=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi,
+  )) {
+    let url: URL;
+    try {
+      url = new URL(match[1], source);
+    } catch {
+      continue;
+    }
+    if (
+      url.origin !== source.origin ||
+      url.username ||
+      url.password ||
+      url.search ||
+      url.hash ||
+      !/^\/en\/ticket\/products\/\d+$/.test(url.pathname)
+    )
+      continue;
+    const heading = /<(h2|h3|p)\b[^>]*>([\s\S]*?)<\/\1>/i.exec(match[2])?.[2];
+    const name = heading && plainText(heading);
+    if (name) products.push({ name, url: url.toString() });
+  }
+  return products;
+}
+
+function isNolWorldList(url: string): boolean {
+  return [NOL_WORLD_LIST, NOL_WORLD_HOME, NOL_WORLD_SEARCH].includes(url);
+}
+
 function nolWorldCandidates(
   body: string,
   base: string,
@@ -1287,40 +1335,16 @@ function nolWorldCandidates(
   const source = new URL(base);
   if (source.origin !== 'https://world.nol.com') return null;
   if (body.length > 2_000_000) return [];
-  if (
-    [NOL_WORLD_LIST, NOL_WORLD_HOME, NOL_WORLD_SEARCH].includes(
-      source.toString(),
-    )
-  ) {
+  if (isNolWorldList(source.toString())) {
     const candidates = new Map<string, FestivalCandidate>();
-    for (const match of body.matchAll(
-      /<a\b[^>]*\bhref=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi,
-    )) {
-      let url: URL;
-      try {
-        url = new URL(match[1], source);
-      } catch {
-        continue;
-      }
-      if (
-        url.origin !== source.origin ||
-        url.username ||
-        url.password ||
-        url.search ||
-        url.hash ||
-        !/^\/en\/ticket\/products\/\d+$/.test(url.pathname)
-      )
-        continue;
-      const heading = /<(h2|h3|p)\b[^>]*>([\s\S]*?)<\/\1>/i.exec(match[2])?.[2];
-      if (!heading) continue;
-      const name = plainText(heading);
+    for (const { name, url } of nolWorldProducts(body, source)) {
       if (
         CONCERT_TITLE.test(name) ||
         /^\[(?:early|blind|play\s*&\s*stay)\]/i.test(name) ||
         !isNolWorldFestivalTitle(name)
       )
         continue;
-      candidates.set(url.toString(), { name, url: url.toString() });
+      candidates.set(url, { name, url });
       if (candidates.size >= 100) break;
     }
     return [...candidates.values()];
@@ -1601,7 +1625,10 @@ export function ticketCandidates(
       url.protocol !== 'https:' ||
       url.username ||
       url.password ||
-      !isFestivalTitle(name)
+      !(
+        isFestivalTitle(name) ||
+        (VERIFIED_FESTIVAL_BRAND.test(name) && !CONCERT_TITLE.test(name))
+      )
     )
       continue;
     url.hash = '';
@@ -1734,7 +1761,16 @@ export async function parseCrawl(
   if (source.parser === 'ticket-list') {
     if (source.url === TOUR_API_SOURCE) return tourApiCandidates(body);
     const links = ticketCandidates(body, source.url, config);
-    if (!links.length) throw new Error('공개 예매 링크를 찾지 못했습니다.');
+    // 최신 상품 목록에 축제가 없는 날은 실패가 아니다. 상품을 하나도 못 읽을 때만 실패로 남긴다.
+    if (
+      !links.length &&
+      !(
+        isNolWorldList(source.url) &&
+        body.length <= 2_000_000 &&
+        nolWorldProducts(body, new URL(source.url)).length
+      )
+    )
+      throw new Error('공개 예매 링크를 찾지 못했습니다.');
     return links;
   }
   throw new Error(

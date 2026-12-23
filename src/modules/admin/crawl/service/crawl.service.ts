@@ -53,7 +53,14 @@ import {
   prepareCrawlImage,
   selectRunImages,
 } from './crawl-image';
-import { parseCrawl, plainText, xmfNoticeArtistAliases } from './crawl-parser';
+import {
+  NOL_WORLD_SITEMAP,
+  nolWorldSitemapProductIds,
+  parseCrawl,
+  plainText,
+  ticketCandidates,
+  xmfNoticeArtistAliases,
+} from './crawl-parser';
 import { CrawlAlertService } from './crawl-alert.service';
 import { CrawlTimetableRevisionService } from './crawl-timetable-revision.service';
 import { extractTimetableImageCandidates } from './timetable-image-ocr';
@@ -418,6 +425,10 @@ function yes24PageCount(sourceUrl: string, body: string): number {
   if (!Number.isSafeInteger(total) || total <= pageSize) return 1;
   return Math.min(Math.ceil(total / pageSize), YES24_PAGE_LIMIT);
 }
+
+// 실행은 15분이 지나면 만료 처리되므로 그 전에 끝낸다. 남은 상품은 다음 실행이 이어서 본다.
+const NOL_WORLD_SCAN_LIMIT = 100;
+const NOL_WORLD_SCAN_MS = 8 * 60_000;
 
 @Injectable()
 export class CrawlService implements OnModuleInit, OnModuleDestroy {
@@ -1555,6 +1566,10 @@ export class CrawlService implements OnModuleInit, OnModuleDestroy {
           : null;
       if (!verifiedGmfImage) await this.checkRobots(source.url);
       phase = 'FETCH';
+      if (source.kind === 'discovery' && source.url === NOL_WORLD_SITEMAP) {
+        await this.discoverNolWorldProducts(run, source);
+        return;
+      }
       if (source.parser === 'image-ocr') {
         const config = timetableSourceConfig(source.parserConfig);
         const imageUrl = checkedUrl(source.url);
@@ -3609,6 +3624,73 @@ export class CrawlService implements OnModuleInit, OnModuleDestroy {
         message: 'robots.txt가 수집을 금지합니다.',
       });
     }
+  }
+
+  /**
+   * World 목록은 최신 상품 일부만 보여 준다. 공식 사이트맵의 최근 상품 중 아직 보지 않은 것만
+   * 확인해 축제 상세를 출처로 등록한다. 실패한 상품은 본 것으로 남기지 않아 다음 실행에서 다시 본다.
+   */
+  private async discoverNolWorldProducts(run: CrawlRun, source: CrawlSource) {
+    const sitemap = checkedUrl(source.url);
+    const response = await this.withHostLock(sitemap, () =>
+      safeGetBytes(sitemap, 'application/xml,text/xml;q=0.9', 10_000_000),
+    );
+    run.httpStatus = response.status;
+    if (response.status !== 200) throw new Error(`HTTP ${response.status}`);
+    run.contentHash = createHash('sha256').update(response.body).digest('hex');
+    const ids = nolWorldSitemapProductIds(response.body.toString('utf8'));
+    if (!ids.length) throw new Error('사이트맵에서 상품을 찾지 못했습니다.');
+    const productUrl = (id: string) =>
+      `https://world.nol.com/en/ticket/products/${id}`;
+    await this.checkRobots(productUrl(ids[0]));
+
+    const seen = new Set(
+      (source.parserConfig.scannedProductIds ?? '').split(','),
+    );
+    const scanned = new Set(ids.filter((id) => seen.has(id)));
+    const deadline = Date.now() + NOL_WORLD_SCAN_MS;
+    let failures = 0;
+    let successes = 0;
+    try {
+      for (const id of ids
+        .filter((id) => !seen.has(id))
+        .slice(0, NOL_WORLD_SCAN_LIMIT)) {
+        if (Date.now() > deadline) break;
+        const url = productUrl(id);
+        const page = await this.limitedGet(new URL(url)).catch(() => null);
+        if (page?.status === 403 || page?.status === 429) {
+          run.httpStatus = page.status;
+          throw new Error(`HTTP ${page.status}`);
+        }
+        // 행사 정보가 빠진 응답은 축제인지 알 수 없으므로 본 것으로 남기지 않는다.
+        if (page?.status === 200 && /"@type":\s*"Event"/.test(page.body)) {
+          if (ticketCandidates(page.body, url).length)
+            await this.dataSource.query(
+              `INSERT INTO crawl_sources ("kind", "url", "parser", "parserConfig", "createdAt")
+               SELECT 'discovery', $1::varchar, 'ticket-list', '{"seed":"ticket-detail"}', now() - interval '1 day'
+               WHERE NOT EXISTS (SELECT 1 FROM crawl_sources WHERE "url" = $1)`,
+              [url],
+            );
+        } else if (page?.status !== 404 && page?.status !== 410) {
+          failures += 1;
+          continue;
+        }
+        successes += 1;
+        scanned.add(id);
+      }
+    } finally {
+      if (successes)
+        await this.dataSource.query(
+          `UPDATE crawl_sources SET "parserConfig" =
+             jsonb_set("parserConfig", '{scannedProductIds}', to_jsonb($1::text), true)
+           WHERE "id" = $2 AND "url" = $3`,
+          [[...scanned].join(','), source.id, source.url],
+        );
+    }
+    if (failures && !successes)
+      throw new Error('NOL World 상품 상세를 읽지 못했습니다.');
+    if (successes) source.lastChangedAt = new Date();
+    run.result = 'nochange-parsed';
   }
 
   private async limitedGet(url: URL) {
