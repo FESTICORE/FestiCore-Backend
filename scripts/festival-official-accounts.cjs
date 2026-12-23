@@ -21,6 +21,10 @@ const FESTIVAL_OFFICIAL_ACCOUNTS = Object.freeze({
   fst_a420717e550e7e75: {
     instagram: 'https://www.instagram.com/seoulwintermusicfestival/',
   },
+  // 2027 FIRST MUSIC STATION
+  fst_8edb10a299890c6f: {
+    instagram: 'https://www.instagram.com/firstmusicstation/',
+  },
   // World DJ Festival 2027
   fst_bc6e6065e5610fc5: {
     instagram: 'https://www.instagram.com/worlddjfestival/',

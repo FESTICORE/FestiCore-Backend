@@ -11,6 +11,7 @@
 - 새 상품은 robots.txt가 안내하는 영어 상품 사이트맵(`/ticket/details/sitemap/en:0.xml`)에서 찾는다. 상품 번호가 큰 500개 중 아직 보지 않은 상품을 한 번에 최대 100개, 8분까지 확인하고 축제만 상세 소스로 등록한다. 본 상품은 `parserConfig.scannedProductIds`에 남긴다. 읽지 못한 상품은 다음 실행에서 다시 보고, 403·429를 받으면 그 실행을 멈춘다. 이 사이트맵에만 응답 크기 10MB를 허용한다.
 - `nol.yanolja.com`은 수집기 요청을 403으로 거부하고 `/en/search`는 robots.txt가 금지한다. 우회하지 않는다.
 - 제목에 축제 표시가 없는 축제는 확인된 브랜드(`WONDERLIVET`, `COUNTDOWN FANTASY`, `FIRST MUSIC STATION`)만 받으며 앞에 연도가 붙어도 인정한다. 목록에서 이미 밀려난 `FIRST MUSIC STATION`(26016908)은 사이트맵 순서를 기다리지 않고 상세 소스로 직접 등록한다.
+- 라인업이 이미지로만 있고 OCR로 읽히지 않는 축제는 공식 게시물과 예매 이미지를 사람이 대조한 이름을 `OFFICIAL_LINEUPS`에 둔다. 구조화된 출연진이 있으면 그쪽을 쓴다. FIRST MUSIC STATION은 [2차 라인업 게시물](https://www.instagram.com/p/DgtZdWyBoTi/)(2026-12-09)과 `26016908-08.jpg`를 대조한 17팀이다. 최종 라인업(12/30 18시)과 타임테이블(1/4 18시) 발표 뒤 갱신한다.
 - 상세 `Event`의 날짜는 검증하고 World 축제 상품에 한해 최대 32일 기간을 허용한다. 출연진 이름은 구조화 데이터에서 수집하지만 출연진 사진은 공개 이미지 정책에 맞는 근거가 없어 저장하지 않는다. 같은 상품 ID의 공식 포스터만 저장·공개한다.
 - 상세에서는 같은 공식 페이지의 `Event` JSON-LD에서 제목, 시작·종료 날짜, 장소와 포스터를 읽는다. 날짜와 장소가 유효하지 않으면 발견 후보를 만들지 않는다. 예매 오픈 시각인 `offers.validFrom`은 공연 날짜로 사용하지 않는다.
 - 포스터는 `ticketimage.interpark.com/Play/image/large/.../{상품ID}_p.{gif,jpg,png,webp}` 중 상세 URL의 상품 ID와 일치할 때만 다운로드하고 공개한다. 이미지 다운로드에도 기존 HTTPS, robots, 응답 크기, MIME 및 WebP 변환 검사를 적용한다. 구조화된 출연진과 개별 이미지가 없으면 아티스트 정보나 사진을 생성하지 않는다.

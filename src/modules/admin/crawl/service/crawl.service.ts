@@ -56,6 +56,7 @@ import {
 import {
   NOL_WORLD_SITEMAP,
   nolWorldSitemapProductIds,
+  officialLineup,
   parseCrawl,
   plainText,
   ticketCandidates,
@@ -1710,6 +1711,8 @@ export class CrawlService implements OnModuleInit, OnModuleDestroy {
                             : 'ticket-list:v3'
             : '',
         )
+        // 대조한 출연진을 고치면 페이지가 그대로여도 다시 처리한다.
+        .update(officialLineup(source.url).join('\n'))
         .digest('hex');
       if (reusedWonderlivetBundle) {
         run.snapshotUrl = reusedWonderlivetBundle.snapshotUrl;
