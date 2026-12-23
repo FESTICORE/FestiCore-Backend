@@ -330,6 +330,74 @@ describe('crawl parsers', () => {
     );
   });
 
+  it('accepts FIRST MUSIC STATION with a leading year from a World detail', async () => {
+    const nol = source('ticket-list', 'discovery');
+    nol.url = 'https://world.nol.com/en/ticket/products/26016908';
+    const html = `<script type="application/ld+json">${JSON.stringify({
+      '@type': 'Event',
+      name: '2027 FIRST MUSIC STATION',
+      startDate: '2027-01-30',
+      endDate: '2027-01-31',
+      location: { '@type': 'Place', name: 'KINTEX' },
+      image:
+        'https://ticketimage.interpark.com/Play/image/large/26/26016908_p.gif',
+    })}</script>`;
+    expect(await parseCrawl(nol, html)).toEqual([
+      {
+        name: '2027 FIRST MUSIC STATION',
+        url: nol.url,
+        date: '2027.01.30 - 2027.01.31',
+        venue: 'KINTEX',
+        posterUrl:
+          'https://ticketimage.interpark.com/Play/image/large/26/26016908_p.gif',
+      },
+    ]);
+  });
+
+  it('finds verified brands in NOL lists without admitting other concerts', async () => {
+    const world = source('ticket-list', 'discovery');
+    world.url = 'https://world.nol.com/en/ticket/genre/CONCERT/products';
+    expect(
+      await parseCrawl(
+        world,
+        '<a href="/en/ticket/products/26016908"><h3>2027 FIRST MUSIC STATION</h3></a><a href="/en/ticket/products/2"><h3>MY FIRST MUSIC STATION</h3></a>',
+      ),
+    ).toEqual([
+      {
+        name: '2027 FIRST MUSIC STATION',
+        url: 'https://world.nol.com/en/ticket/products/26016908',
+      },
+    ]);
+
+    const nol = source('ticket-list', 'discovery');
+    nol.url = 'https://nol.yanolja.com/ticket/genre/concert';
+    expect(
+      await parseCrawl(
+        nol,
+        String.raw`{\"action\":{\"web\":\"https://nol.yanolja.com/ticket/products/26016908\"},\"title\":\"2027 FIRST MUSIC STATION - 고양\"},{\"action\":{\"web\":\"https://nol.yanolja.com/ticket/products/2\"},\"title\":\"2027 FIRST MUSIC STATION 출연진 단독 콘서트\"}`,
+      ),
+    ).toEqual([
+      {
+        name: '2027 FIRST MUSIC STATION - 고양',
+        url: 'https://nol.yanolja.com/ticket/products/26016908',
+      },
+    ]);
+  });
+
+  it('treats a readable World list without festivals as unchanged, not broken', async () => {
+    const nol = source('ticket-list', 'discovery');
+    nol.url = 'https://world.nol.com/en/ticket/genre/CONCERT/products';
+    expect(
+      await parseCrawl(
+        nol,
+        '<a href="/en/ticket/products/1"><h3>ANNIVERSARY TOUR</h3></a>',
+      ),
+    ).toEqual([]);
+    await expect(
+      parseCrawl(nol, '<a href="/en/ticket/products/1"><div>개편</div></a>'),
+    ).rejects.toThrow('공개 예매 링크를 찾지 못했습니다.');
+  });
+
   it('accepts the established COUNTDOWN FANTASY festival brand from a World detail', async () => {
     const nol = source('ticket-list', 'discovery');
     nol.url = 'https://world.nol.com/en/ticket/products/26014568';
