@@ -1609,7 +1609,10 @@ export function ticketCandidates(
       url.protocol !== 'https:' ||
       url.username ||
       url.password ||
-      !(isFestivalTitle(name) || VERIFIED_FESTIVAL_BRAND.test(name))
+      !(
+        isFestivalTitle(name) ||
+        (VERIFIED_FESTIVAL_BRAND.test(name) && !CONCERT_TITLE.test(name))
+      )
     )
       continue;
     url.hash = '';

@@ -374,7 +374,7 @@ describe('crawl parsers', () => {
     expect(
       await parseCrawl(
         nol,
-        String.raw`{\"action\":{\"web\":\"https://nol.yanolja.com/ticket/products/26016908\"},\"title\":\"2027 FIRST MUSIC STATION - 고양\"},{\"action\":{\"web\":\"https://nol.yanolja.com/ticket/products/2\"},\"title\":\"겨울 단독 공연\"}`,
+        String.raw`{\"action\":{\"web\":\"https://nol.yanolja.com/ticket/products/26016908\"},\"title\":\"2027 FIRST MUSIC STATION - 고양\"},{\"action\":{\"web\":\"https://nol.yanolja.com/ticket/products/2\"},\"title\":\"2027 FIRST MUSIC STATION 출연진 단독 콘서트\"}`,
       ),
     ).toEqual([
       {
